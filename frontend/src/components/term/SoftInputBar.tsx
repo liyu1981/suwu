@@ -156,6 +156,24 @@ export function SoftInputBar({
         </button>
         <button
           type="button"
+          disabled={!enabled}
+          aria-label={t('softInput.esc')}
+          onClick={() => onSendKeys('\u001b')}
+          className={keyBtn}
+        >
+          {t('softInput.esc')}
+        </button>
+        <button
+          type="button"
+          disabled={!enabled}
+          aria-label={t('softInput.enter')}
+          onClick={() => onSendKeys('\r')}
+          className={keyBtn}
+        >
+          {t('softInput.enter')}
+        </button>
+        <button
+          type="button"
           aria-label={t('softInput.collapse')}
           onClick={onCollapse}
           className={cn(keyBtn, 'bg-transparent')}

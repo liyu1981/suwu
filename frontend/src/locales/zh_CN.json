@@ -912,6 +912,8 @@
     "tab": "Tab",
     "pageUp": "上一页",
     "pageDown": "下一页",
+    "esc": "Esc",
+    "enter": "Enter",
     "collapse": "收起输入面板"
   },
   "resthelper": {

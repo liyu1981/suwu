@@ -915,6 +915,8 @@
     "tab": "Tab",
     "pageUp": "PgUp",
     "pageDown": "PgDn",
+    "esc": "Esc",
+    "enter": "Enter",
     "collapse": "Hide the input panel"
   },
   "resthelper": {

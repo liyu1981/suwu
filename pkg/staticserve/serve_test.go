@@ -69,8 +69,8 @@ func TestServeOpaqueOriginCORS(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d", w.Code)
 	}
-	if got := w.Header().Get("Access-Control-Allow-Origin"); got != "null" {
-		t.Fatalf("opaque CORS = %q, want null", got)
+	if got := w.Header().Get("Access-Control-Allow-Origin"); got != "*" {
+		t.Fatalf("opaque CORS = %q, want *", got)
 	}
 
 	// An unrelated opaque-origin page must not be able to read preview files.

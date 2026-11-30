@@ -211,6 +211,13 @@ func setCommonHeaders(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("Origin") == "null" && (previewReferer || r.Method == http.MethodOptions) {
 		w.Header().Set("Access-Control-Allow-Origin", "null")
 		w.Header().Add("Vary", "Origin")
+	} else if origin := r.Header.Get("Origin"); origin != "" {
+		// Allow the server's own origin for static serve and other same-origin
+		// requests (e.g. https://192.168.0.221:8181 talking to itself).
+		if origin == r.URL.Host {
+			w.Header().Set("Access-Control-Allow-Origin", origin)
+			w.Header().Add("Vary", "Origin")
+		}
 	}
 	w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
 	w.Header().Set("X-Content-Type-Options", "nosniff")

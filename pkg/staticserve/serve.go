@@ -220,7 +220,9 @@ func setCommonHeaders(w http.ResponseWriter, r *http.Request) {
 	} else if origin := r.Header.Get("Origin"); origin != "" {
 		// Allow the server's own origin for static serve and other same-origin
 		// requests (e.g. https://192.168.0.221:8181 talking to itself).
-		if origin == r.URL.Host {
+		// The Origin header format is "scheme://host:port", so we compare the
+		// scheme + host:port parts.
+		if origin == r.URL.Scheme + "://" + r.URL.Host {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 			w.Header().Add("Vary", "Origin")
 		}

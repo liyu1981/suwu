@@ -192,7 +192,7 @@ export default function StaticBrowsePanel() {
             ref={iframeRef}
             src={srcPath}
             title={`staticbrowse-${paneId}`}
-            sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"
             referrerPolicy="unsafe-url"
             className="h-full w-full border-0"
           />

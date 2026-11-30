@@ -78,6 +78,35 @@ The preview route is unauthenticated, but restricted:
 
 The Static Browser tile also uses a sandboxed inner iframe.
 
+### Sandbox and CORS for the Static Browser iframe
+
+The Static Browser tile embeds preview content in a sandboxed iframe:
+
+\`\`\`html
+<iframe sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"
+        referrerpolicy="unsafe-url"
+        class="h-full w-full border-0">
+\`\`\`
+
+- `allow-same-origin` is required so that the browser treats the iframe as same-origin
+  with the parent page. This enables the `window.deck` pattern (the smoke page sets
+  `window.deck`) and allows parent JS to inspect/modify the iframe's document.
+- Without `allow-same-origin`, the iframe has an opaque origin, and CORS blocks
+  fetches of `.wasm`, `.html`, and other resources from origins like
+  `https://192.168.0.221:8181`. In that case, the Referer header must be sent
+  from the iframe page (the server grants `Access-Control-Allow-Origin: null`
+  only when the Referer is under `/staticserve/`).
+- The sandbox policy (`allow-scripts allow-forms allow-modals allow-popups
+  allow-downloads`) already restricts what the iframe can do. Adding
+  `allow-same-origin` only lifts the origin check, not the sandbox restrictions.
+- If you cannot edit the iframe sandbox (host app constraint), use the CORS
+  alternative: set `Access-Control-Allow-Origin: *` on the static serve responses
+  (`.wasm` → `application/wasm`, `.html` → `text/html`). Note this only fixes
+  loading; parent↔iframe `contentWindow` access is still blocked by the sandbox,
+  so drive it via `postMessage` instead of `window.deck`.
+- MIME types are already mapped in `pkg/staticserve` (`.wasm` → `application/wasm`,
+  `.html` → `text/html; charset=utf-8`, etc.).
+
 ### Root-absolute URL guard
 
 A previewed page may request `/static/app.js`. That resolver hits the Suwu

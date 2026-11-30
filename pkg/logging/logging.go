@@ -1,8 +1,15 @@
 // Package logging initialises the global slog logger from the
 // SUWU_LOG_LEVEL environment variable. Call Init once at program start.
+//
+// Logging policy:
+//   - operational logs use slog directly (Info/Warn/Error/Debug) and obey
+//     SUWU_LOG_LEVEL;
+//   - developer diagnostics use Devf, which is silent unless SUWU_DEV=true;
+//   - CLI failures use log.Fatalf, because they are user-facing errors.
 package logging
 
 import (
+	"fmt"
 	"log/slog"
 	"os"
 	"strings"
@@ -14,6 +21,28 @@ type earlyEntry struct {
 }
 
 var earlyLog []earlyEntry
+
+// DevEnabled reports whether developer diagnostics are enabled. It uses the
+// same switch as the dev banner and the dev notify socket: SUWU_DEV=true.
+func DevEnabled() bool { return os.Getenv("SUWU_DEV") == "true" }
+
+// devLogger writes developer diagnostics at debug level regardless of
+// SUWU_LOG_LEVEL, so a dev session does not need SUWU_LOG_LEVEL=debug just to
+// see trace output.
+var devLogger = slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{
+	Level: slog.LevelDebug,
+}))
+
+// Devf logs a developer diagnostic under category. It is a no-op unless
+// SUWU_DEV=true, so production binaries stay quiet. Use it for temporary or
+// trace output (for example the static-serve CORS decision); operational
+// logs belong in slog and CLI failures in log.Fatalf.
+func Devf(category, format string, args ...any) {
+	if !DevEnabled() {
+		return
+	}
+	devLogger.Debug(fmt.Sprintf(format, args...), "category", category)
+}
 
 // Debug caches a log message before the logger is initialised.
 func Debug(msg string, args ...slog.Attr) {

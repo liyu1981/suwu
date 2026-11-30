@@ -2,7 +2,6 @@ package staticserve
 
 import (
 	"bytes"
-	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -10,6 +9,8 @@ import (
 	"os"
 	"path"
 	"strings"
+
+	"suwu/pkg/logging"
 )
 
 // maxHTMLInjectBytes bounds the HTML we read to add the address-bar bridge.
@@ -63,17 +64,11 @@ var mimeTypes = map[string]string{
 	".webmanifest": "application/manifest+json",
 }
 
-// corsDebug writes CORS decisions to stdout. Debug output must survive the
-// server's logger configuration and show up in `pnpm dev` (air) output.
-func corsDebug(format string, args ...any) {
-	fmt.Fprintf(os.Stdout, "CORS-DEBUG: "+format+"\n", args...)
-}
-
 // ServeHTTP serves rel (a path relative to the entry root, without a leading
 // slash) from the registered folder. The caller has already validated the
 // host, client IP, and paused state.
 func (e *Entry) ServeHTTP(w http.ResponseWriter, r *http.Request, rel string) {
-	corsDebug("static request method=%s path=%q rel=%q remote=%s origin=%q referer=%q host=%q scheme=%q",
+	logging.Devf("cors", "static request method=%s path=%q rel=%q remote=%s origin=%q referer=%q host=%q scheme=%q",
 		r.Method, r.URL.Path, rel, r.RemoteAddr, r.Header.Get("Origin"), r.Referer(), r.Host, r.URL.Scheme)
 	setCommonHeaders(w, r)
 
@@ -226,12 +221,12 @@ func setCommonHeaders(w http.ResponseWriter, r *http.Request) {
 		scheme = "https"
 	}
 	sameOrigin := scheme + "://" + r.Host
-	corsDebug("decide origin=%q refererPath=%q routePrefix=%q rHost=%q tls=%v sameOrigin=%q",
+	logging.Devf("cors", "decide origin=%q refererPath=%q routePrefix=%q rHost=%q tls=%v sameOrigin=%q",
 		origin, refererPath, RoutePrefix, r.Host, r.TLS != nil, sameOrigin)
 
 	w.Header().Set("Access-Control-Allow-Origin", "*")
 	w.Header().Add("Vary", "Origin")
-	corsDebug("chose Access-Control-Allow-Origin=%q (always allow static serve)", "*")
+	logging.Devf("cors", "chose Access-Control-Allow-Origin=%q (always allow static serve)", "*")
 
 	w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
 	w.Header().Set("X-Content-Type-Options", "nosniff")

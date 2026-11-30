@@ -207,8 +207,9 @@ func setCommonHeaders(w http.ResponseWriter, r *http.Request) {
 	// CORS-mode loads (module scripts, fonts, fetch). Grant only that origin,
 	// not "*", so an arbitrary website in the same browser cannot read the
 	// preview's files even though the request comes from loopback.
-	previewReferer := strings.HasPrefix(RefererPath(r.Referer(), r.Host), RoutePrefix)
-	if r.Header.Get("Origin") == "null" && (previewReferer || r.Method == http.MethodOptions) {
+	if r.Header.Get("Origin") == "null" &&
+		(strings.HasPrefix(RefererPath(r.Referer(), r.Host), RoutePrefix) ||
+		 r.Method == http.MethodOptions) {
 		w.Header().Set("Access-Control-Allow-Origin", "null")
 		w.Header().Add("Vary", "Origin")
 	} else if origin := r.Header.Get("Origin"); origin != "" {

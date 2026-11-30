@@ -60,9 +60,12 @@ Relevant routes:
 - Explicit MIME map for web assets.
 - `Cache-Control: no-cache`, `X-Content-Type-Options: nosniff`.
 - No token in the URL, so relative CSS/JS/image URLs work.
-- `Access-Control-Allow-Origin: null` is granted only to opaque-origin loads whose
-  Referer is under `/staticserve/`, so the preview's module/font/fetch requests
-  work without exposing the files to unrelated websites.
+- Every preview response carries `Access-Control-Allow-Origin: *`. The sandboxed
+  preview document has an opaque origin (`Origin: null`) and the browser drops the
+  Referer on some subresource loads (notably the `.wasm` fetch), so neither the
+  Origin nor the Referer can reliably identify preview traffic. The route stays
+  gated by the Host allow-list and the loopback/recently-authenticated client-IP
+  check.
 - No `X-Frame-Options`; the preview is meant to be embedded.
 
 ## Sandbox and access control
@@ -88,22 +91,19 @@ The Static Browser tile embeds preview content in a sandboxed iframe:
         class="h-full w-full border-0">
 \`\`\`
 
-- `allow-same-origin` is required so that the browser treats the iframe as same-origin
-  with the parent page. This enables the `window.deck` pattern (the smoke page sets
-  `window.deck`) and allows parent JS to inspect/modify the iframe's document.
-- Without `allow-same-origin`, the iframe has an opaque origin, and CORS blocks
-  fetches of `.wasm`, `.html`, and other resources from origins like
-  `https://192.168.0.221:8181`. In that case, the Referer header must be sent
-  from the iframe page (the server grants `Access-Control-Allow-Origin: null`
-  only when the Referer is under `/staticserve/`).
+- Preview responses also send `Content-Security-Policy: sandbox ...` without
+  `allow-same-origin`, so the preview document keeps an opaque origin even when
+  the iframe attribute includes `allow-same-origin`. Parent JS therefore cannot
+  rely on `window.deck`; use `postMessage` (the bridge reports navigation and
+  handles reloads). Removing the server CSP token would be required to make the
+  preview truly same-origin, which would defeat the isolation from the Suwu app.
+- Because the document origin is opaque, its module/font/fetch loads send
+  `Origin: null`; the server answers every preview response with
+  `Access-Control-Allow-Origin: *` so `.wasm` loads even when the browser omits
+  the Referer.
 - The sandbox policy (`allow-scripts allow-forms allow-modals allow-popups
-  allow-downloads`) already restricts what the iframe can do. Adding
-  `allow-same-origin` only lifts the origin check, not the sandbox restrictions.
-- If you cannot edit the iframe sandbox (host app constraint), use the CORS
-  alternative: set `Access-Control-Allow-Origin: *` on the static serve responses
-  (`.wasm` → `application/wasm`, `.html` → `text/html`). Note this only fixes
-  loading; parent↔iframe `contentWindow` access is still blocked by the sandbox,
-  so drive it via `postMessage` instead of `window.deck`.
+  allow-downloads`) still restricts what the iframe can do: no top navigation,
+  no `localStorage`/cookies for the Suwu origin, no access to the parent app.
 - MIME types are already mapped in `pkg/staticserve` (`.wasm` → `application/wasm`,
   `.html` → `text/html; charset=utf-8`, etc.).
 

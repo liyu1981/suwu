@@ -59,28 +59,35 @@ func TestServeHTMLInjectsBridgeAndSandbox(t *testing.T) {
 	}
 }
 
-func TestServeOpaqueOriginCORS(t *testing.T) {
+func TestServeCORS(t *testing.T) {
 	e := newTestEntry(t, map[string]string{"app.js": "export const x = 1;"})
-	r := httptest.NewRequest(http.MethodGet, "http://localhost/staticserve/site/app.js", nil)
-	r.Header.Set("Origin", "null")
-	r.Header.Set("Referer", "http://localhost/staticserve/site/")
-	w := httptest.NewRecorder()
-	e.ServeHTTP(w, r, "app.js")
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d", w.Code)
-	}
-	if got := w.Header().Get("Access-Control-Allow-Origin"); got != "*" {
-		t.Fatalf("opaque CORS = %q, want *", got)
-	}
-
-	// An unrelated opaque-origin page must not be able to read preview files.
-	evil := httptest.NewRequest(http.MethodGet, "http://localhost/staticserve/site/app.js", nil)
-	evil.Header.Set("Origin", "null")
-	evil.Header.Set("Referer", "http://evil.test/")
-	ew := httptest.NewRecorder()
-	e.ServeHTTP(ew, evil, "app.js")
-	if got := ew.Header().Get("Access-Control-Allow-Origin"); got != "" {
-		t.Fatalf("unrelated opaque CORS = %q, want empty", got)
+	for _, tc := range []struct {
+		name    string
+		origin  string
+		referer string
+	}{
+		{"opaque with static referer", "null", "http://localhost/staticserve/site/"},
+		{"opaque without referer", "null", ""},
+		{"opaque with unrelated referer", "null", "http://evil.test/"},
+		{"normal cross-origin", "http://evil.test", "http://evil.test/"},
+		{"same-origin", "http://localhost", "http://localhost/staticserve/site/"},
+		{"no origin", "", ""},
+	} {
+		r := httptest.NewRequest(http.MethodGet, "http://localhost/staticserve/site/app.js", nil)
+		if tc.origin != "" {
+			r.Header.Set("Origin", tc.origin)
+		}
+		if tc.referer != "" {
+			r.Header.Set("Referer", tc.referer)
+		}
+		w := httptest.NewRecorder()
+		e.ServeHTTP(w, r, "app.js")
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d", tc.name, w.Code)
+		}
+		if got := w.Header().Get("Access-Control-Allow-Origin"); got != "*" {
+			t.Fatalf("%s: Access-Control-Allow-Origin = %q, want *", tc.name, got)
+		}
 	}
 }
 

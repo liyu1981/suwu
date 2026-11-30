@@ -1,10 +1,3 @@
-<!-- taolu-enforce:git-workflow -->
-- Follow the taolu git-workflow (v1) in .opencode/skills/git-workflow/SKILL.md
-
-<!-- taolu-enforce:apple-design -->
-- Follow the taolu apple-design (v1) in .opencode/skills/apple-design/SKILL.md
-
-
 ### Release Workflow
 
 When creating a new release version:

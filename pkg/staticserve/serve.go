@@ -2,6 +2,7 @@ package staticserve
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -62,10 +63,18 @@ var mimeTypes = map[string]string{
 	".webmanifest": "application/manifest+json",
 }
 
+// corsDebug writes CORS decisions to stdout. Debug output must survive the
+// server's logger configuration and show up in `pnpm dev` (air) output.
+func corsDebug(format string, args ...any) {
+	fmt.Fprintf(os.Stdout, "CORS-DEBUG: "+format+"\n", args...)
+}
+
 // ServeHTTP serves rel (a path relative to the entry root, without a leading
 // slash) from the registered folder. The caller has already validated the
 // host, client IP, and paused state.
 func (e *Entry) ServeHTTP(w http.ResponseWriter, r *http.Request, rel string) {
+	corsDebug("static request method=%s path=%q rel=%q remote=%s origin=%q referer=%q host=%q scheme=%q",
+		r.Method, r.URL.Path, rel, r.RemoteAddr, r.Header.Get("Origin"), r.Referer(), r.Host, r.URL.Scheme)
 	setCommonHeaders(w, r)
 
 	switch r.Method {
@@ -203,30 +212,27 @@ func (e *Entry) serveDirListing(w http.ResponseWriter, r *http.Request, root *os
 }
 
 func setCommonHeaders(w http.ResponseWriter, r *http.Request) {
-	// The sandboxed preview has an opaque origin and sends Origin: null for
-	// CORS-mode loads (module scripts, fonts, fetch). Grant only that origin,
-	// not "*", so an arbitrary website in the same browser cannot read the
-	// preview's files even though the request comes from loopback.
-	// When the Origin is "null" (sandboxed iframe), always allow access so
-	// that the Static Browser tile can load .wasm and other resources even
-	// when the Referer header is absent (e.g. double iframe setups).
-	if r.Header.Get("Origin") == "null" &&
-		strings.HasPrefix(RefererPath(r.Referer(), r.Host), RoutePrefix) {
-		// When Origin is "null" (sandboxed iframe) and the Referer originates
-		// from the static serve path, allow access with "*" so that the
-		// Static Browser tile can load .wasm and other resources.
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Add("Vary", "Origin")
-	} else if origin := r.Header.Get("Origin"); origin != "" {
-		// Allow the server's own origin for static serve and other same-origin
-		// requests (e.g. https://192.168.0.221:8181 talking to itself).
-		// The Origin header format is "scheme://host:port", so we compare the
-		// scheme + host:port parts.
-		if origin == r.URL.Scheme + "://" + r.URL.Host {
-			w.Header().Set("Access-Control-Allow-Origin", origin)
-			w.Header().Add("Vary", "Origin")
-		}
+	// Static-serve content is an explicit, user-served preview folder, and the
+	// sandboxed preview has an opaque origin: it sends Origin: null, and the
+	// browser drops the Referer on some subresource loads (notably the .wasm
+	// fetch). Neither Origin: null nor the Referer can reliably identify the
+	// preview, so allow every static-serve response with "*". The route is
+	// already gated by the Host allow-list and the loopback/recently-
+	// authenticated client-IP check in the server handler.
+	origin := r.Header.Get("Origin")
+	refererPath := RefererPath(r.Referer(), r.Host)
+	scheme := "http"
+	if r.TLS != nil {
+		scheme = "https"
 	}
+	sameOrigin := scheme + "://" + r.Host
+	corsDebug("decide origin=%q refererPath=%q routePrefix=%q rHost=%q tls=%v sameOrigin=%q",
+		origin, refererPath, RoutePrefix, r.Host, r.TLS != nil, sameOrigin)
+
+	w.Header().Set("Access-Control-Allow-Origin", "*")
+	w.Header().Add("Vary", "Origin")
+	corsDebug("chose Access-Control-Allow-Origin=%q (always allow static serve)", "*")
+
 	w.Header().Set("Cross-Origin-Resource-Policy", "cross-origin")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-cache")

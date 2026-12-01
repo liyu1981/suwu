@@ -924,6 +924,7 @@
   },
   "baikal": {
     "spaces": "Spaces",
+    "railSpaceInfo": "{{name}} · {{terminals}} terminals · {{agents}} agents",
     "unassigned": "Unassigned",
     "filter": "Filter",
     "empty": "No terminals yet",

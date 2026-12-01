@@ -921,6 +921,7 @@
   },
   "baikal": {
     "spaces": "空间",
+    "railSpaceInfo": "{{name}} · {{terminals}} 个终端 · {{agents}} 个智能体",
     "unassigned": "未分组",
     "filter": "过滤",
     "empty": "还没有终端",

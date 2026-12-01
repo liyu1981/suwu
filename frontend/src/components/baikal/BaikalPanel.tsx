@@ -16,12 +16,19 @@ import {
   listAgents,
   openTab,
   sortSpaces,
+  spaceColour,
+  spaceInitial,
+  statusTone,
   syncTabTitles,
+  TONE_DOT,
   terminalLabel,
+  terminalSubtitle,
+  terminalTitle,
   type BaikalSpace,
   type BaikalTab,
   type BaikalTerminal,
 } from '../../lib/baikal';
+import { hostedByMobileShell, isTouchFirst } from '../../lib/mobile';
 import { useBaikalData } from './useBaikalData';
 import { AgentList } from './AgentList';
 import { cn } from '@/lib/utils';
@@ -99,6 +106,14 @@ function BaikalWorkspace() {
   const [focusTick, setFocusTick] = useState(0);
 
   const sidebar = useSidebarCollapse('baikal');
+  /** True inside the phone shell (or on a touch-first device): the expanded
+   *  sidebar floats over the terminal instead of taking a column from it. */
+  const mobile = useMemo(() => hostedByMobileShell() || isTouchFirst(), []);
+  /** A phone should land on the terminal after choosing: close the floating
+   *  sidebar once the selection has been applied. */
+  const collapseForMobile = useCallback(() => {
+    if (mobile && !sidebar.collapsed) sidebar.toggle();
+  }, [mobile, sidebar.collapsed, sidebar.toggle]);
   const split = useVerticalSplit();
   /** The pane's tile font size, owned by the shell (same contract as /term). */
   const [fontSize, setFontSize] = useState(FONT_DEFAULT);
@@ -200,8 +215,18 @@ function BaikalWorkspace() {
         const next = openTab(entry.tabs, terminal, observe);
         return { tabs: next.tabs, activeId: next.activeId };
       });
+      collapseForMobile();
     },
-    [activeSpaceId, upsertSpaceTabs],
+    [activeSpaceId, collapseForMobile, upsertSpaceTabs],
+  );
+
+  /** Select a space; on a phone the floating list gets out of the way. */
+  const selectSpace = useCallback(
+    (space: BaikalSpace) => {
+      setActiveSpaceId(space.id);
+      collapseForMobile();
+    },
+    [collapseForMobile],
   );
 
   // Closing a tab ends that terminal's program. Hiding a tab (switching space)
@@ -276,13 +301,14 @@ function BaikalWorkspace() {
           });
           return { tabs: next.tabs, activeId: next.activeId };
         });
+        collapseForMobile();
       } catch (err) {
         setActionError(err instanceof Error ? err.message : 'run failed');
       } finally {
         setCreating(false);
       }
     },
-    [activeSpace, creating, refresh, upsertSpaceTabs],
+    [activeSpace, collapseForMobile, creating, refresh, upsertSpaceTabs],
   );
 
   const runTerminalAction = useCallback(
@@ -393,11 +419,23 @@ function BaikalWorkspace() {
         )}
       </header>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="relative flex min-h-0 flex-1">
+        {!sidebar.collapsed && mobile && (
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={t('baikal.toggleSpaces')}
+            onClick={sidebar.toggle}
+            className="absolute inset-0 z-10 bg-black/40"
+          />
+        )}
         {!sidebar.collapsed && (
           <aside
             ref={split.containerRef}
-            className="flex w-56 shrink-0 flex-col border-r border-white/[0.06]"
+            className={cn(
+              'flex shrink-0 flex-col border-r border-white/[0.06]',
+              mobile ? 'absolute inset-y-0 left-0 z-20 w-[min(82%,18rem)] menu-glass' : 'w-56',
+            )}
           >
             {/* Spaces on top, agents below, split 50/50 until the divider is
                   dragged: both are lists of the same thing at different stages
@@ -408,7 +446,7 @@ function BaikalWorkspace() {
                 unassigned={snapshot?.unassigned ?? []}
                 activeSpaceId={activeSpaceId}
                 activeTerminal={activeTab?.terminal}
-                onSelectSpace={(space) => setActiveSpaceId(space.id)}
+                onSelectSpace={selectSpace}
                 onOpen={open}
                 onNewSpace={() => void newShell(true)}
                 creating={creating}
@@ -446,6 +484,18 @@ function BaikalWorkspace() {
               />
             </div>
           </aside>
+        )}
+        {sidebar.collapsed && !mobile && (
+          <CollapsedRail
+            spaces={orderedSpaces}
+            agents={agents}
+            activeSpaceId={activeSpaceId}
+            activeTerminal={activeTab?.terminal}
+            onSelectSpace={selectSpace}
+            onOpenAgent={open}
+            onNewSpace={() => void newShell(true)}
+            creating={creating}
+          />
         )}
 
         <main className="flex min-w-0 flex-1 flex-col">
@@ -528,6 +578,124 @@ function BaikalWorkspace() {
         </main>
       </div>
     </div>
+  );
+}
+
+/**
+ * The desktop sidebar after it folds away: one column of icons.
+ *
+ * The panel is still useful when you do not want to give it 224 px — spaces are
+ * the first icon row, agents the second, and each icon carries its name, counts
+ * and status in the native hover title. Selecting a space only changes the tabs;
+ * the chevron in the header expands the full list again.
+ */
+function CollapsedRail({
+  spaces,
+  agents,
+  activeSpaceId,
+  activeTerminal,
+  onSelectSpace,
+  onOpenAgent,
+  onNewSpace,
+  creating,
+}: {
+  spaces: BaikalSpace[];
+  agents: BaikalTerminal[];
+  activeSpaceId: string;
+  activeTerminal?: string;
+  onSelectSpace: (space: BaikalSpace) => void;
+  onOpenAgent: (terminal: BaikalTerminal) => void;
+  onNewSpace: () => void;
+  creating?: boolean;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <aside
+      className="flex w-12 shrink-0 flex-col items-center border-r border-white/[0.06] py-1"
+      aria-label={t('baikal.spaces')}
+    >
+      <div className="flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto scrollbar-thin px-1">
+        {spaces.map((space) => {
+          const inSpace = agents.filter((agent) => agent.spaceId === space.id);
+          const notable =
+            inSpace.find((agent) => {
+              const tone = statusTone(agent.status);
+              return tone !== 'idle' && tone !== 'none';
+            }) ?? inSpace[0];
+          const tone = notable ? statusTone(notable.status) : null;
+          const active = space.id === activeSpaceId;
+          return (
+            <button
+              key={space.id}
+              type="button"
+              onClick={() => onSelectSpace(space)}
+              aria-label={space.name}
+              title={t('baikal.railSpaceInfo', {
+                name: space.name,
+                terminals: space.terminals.length,
+                agents: inSpace.length,
+              })}
+              className={cn(
+                'relative grid h-8 w-8 shrink-0 place-items-center rounded-[6px] text-[10px] font-semibold text-black/70 transition',
+                spaceColour(space.colour).dot,
+                active ? 'ring-2 ring-white/45' : 'opacity-70 hover:opacity-100',
+              )}
+            >
+              {spaceInitial(space.name)}
+              {tone && (
+                <span
+                  className={cn(
+                    'absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-black/50',
+                    TONE_DOT[tone],
+                  )}
+                />
+              )}
+            </button>
+          );
+        })}
+
+        {agents.length > 0 && <span className="my-1 h-px w-6 shrink-0 bg-white/10" />}
+
+        {agents.map((terminal) => {
+          const active = terminal.address === activeTerminal;
+          return (
+            <button
+              key={`agent-${terminal.address}`}
+              type="button"
+              onClick={() => onOpenAgent(terminal)}
+              aria-label={terminalTitle(terminal)}
+              title={`${terminalTitle(terminal)} — ${terminalSubtitle(terminal)}`}
+              className={cn(
+                'relative grid h-8 w-8 shrink-0 place-items-center rounded-[6px] border text-[10px] transition',
+                active
+                  ? 'border-white/30 bg-white/[0.12] text-white'
+                  : 'border-white/10 bg-white/[0.04] text-white/60 hover:bg-white/[0.08] hover:text-white',
+              )}
+            >
+              {spaceInitial(terminalTitle(terminal))}
+              <span
+                className={cn(
+                  'absolute -bottom-0.5 -right-0.5 h-2 w-2 rounded-full border border-black/50',
+                  TONE_DOT[statusTone(terminal.status)],
+                )}
+              />
+            </button>
+          );
+        })}
+      </div>
+
+      <button
+        type="button"
+        onClick={onNewSpace}
+        disabled={creating}
+        aria-label={t('baikal.newSpace')}
+        title={t('baikal.newSpaceHint')}
+        className="mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-[6px] border border-white/10 bg-white/[0.04] text-sm leading-none text-white/60 transition hover:bg-white/[0.08] hover:text-white disabled:opacity-40"
+      >
+        +
+      </button>
+    </aside>
   );
 }
 

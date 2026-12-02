@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-11-25",
+  "updatedAt": "2026-12-02",
   "tools": [
     {
       "name": "rg",
@@ -624,6 +624,40 @@
           "entries": [
             {
               "file": "dua",
+              "mode": "0755"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "dtui",
+      "label": "dtui",
+      "version": "0.1.0",
+      "summary": "Keyboard-first terminal disk-space explorer with a nested treemap (disktree-tui).",
+      "homepage": "https://github.com/liyu1981/disktree-tui",
+      "license": "MIT",
+      "platforms": {
+        "linux-amd64": {
+          "archive": "tar.gz",
+          "url": "https://github.com/liyu1981/disktree-tui/releases/download/v0.1.0/dtui-v0.1.0-x86_64-unknown-linux-gnu.tar.gz",
+          "sha256": "79f070dcb1c1c4555586b83450ce2f2f2a906905b18c16f1a65ad72eff6fc53b",
+          "strip": 1,
+          "entries": [
+            {
+              "file": "dtui",
+              "mode": "0755"
+            }
+          ]
+        },
+        "darwin-arm64": {
+          "archive": "tar.gz",
+          "url": "https://github.com/liyu1981/disktree-tui/releases/download/v0.1.0/dtui-v0.1.0-aarch64-apple-darwin.tar.gz",
+          "sha256": "f6a8311cc52999747284e9c90f6b8370ddfb8f14c4544165796be2f4a654bcbc",
+          "strip": 1,
+          "entries": [
+            {
+              "file": "dtui",
               "mode": "0755"
             }
           ]

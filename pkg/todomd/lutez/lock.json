@@ -1,0 +1,26 @@
+{
+  "release": "v0.3.1",
+  "releasedAt": "2026-12-02",
+  "asset": {
+    "name": "lutez-0.3.1-wasm32-freestanding.tar.gz",
+    "url": "https://github.com/liyu1981/lutez/releases/download/v0.3.1/lutez-0.3.1-wasm32-freestanding.tar.gz",
+    "bytes": 106846,
+    "sha256": "9ec181a3e6a0aeb2d2713245b0186c50e105693450f61e9efeda3ede9286d3c1"
+  },
+  "wasm": {
+    "file": "lutez.wasm",
+    "bytes": 243720,
+    "sha256": "f729f57bcfcd6d747bd796f27a5066c7cb9901b22a4fb47cc25166ae44059afb",
+    "imports": 0
+  },
+  "abiVersion": 3,
+  "wireFormatVersion": 2,
+  "libraryVersion": "0.3.0",
+  "license": "Mulan PSL v2",
+  "upstream": {
+    "project": "https://github.com/88250/lute",
+    "revision": "56b87cda10fb394981849aa8de19b8491aea62b4",
+    "license": "Mulan PSL v2"
+  },
+  "note": "The release tag is v0.3.1 while lutez_version() reports 0.3.0; compatibility is keyed on abiVersion and wireFormatVersion, never on the tag string."
+}

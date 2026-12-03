@@ -124,16 +124,18 @@ opening every space. It is only a boolean; the count arrives with the drawer.
 Placement: inside `main`, **the first row, above the terminal pills (tab) bar**.
 Opening it pushes the tab bar and the terminal down; it is a flex sibling, not an
 overlay, so the terminal shrinks and xterm refits (the same contract as the
-soft-input panel). Default height is **290 px**, which is also the floor: header
-(~40 px) + the card's 1:1 minimum (224 px) + the row padding and the resize
-handle, so a full card fits with no scrollbar. A divider at the bottom edge is
-dragged to resize (minimum 290 px, maximum 70 % of the content area), nudged with
-the arrow keys when focused, and `Enter` resets it to 290 px. The height is
-remembered per tile in `localStorage` (`suwu.baikal.todo-height`).
+soft-input panel). It opens at **290 px**; the *floor* is not a fixed number
+but `chrome + 224 + 16 + 6` — the measured header (and conflict banner) plus the
+card's 1:1 minimum, the row padding and the resize handle — so a full card fits
+with no scrollbar whether the header is one line on a wide tile or two on a
+phone. A divider at the bottom edge is dragged to resize (up to 70 % of the
+content area), nudged with the arrow keys when focused, and `Enter` resets it —
+never below the floor. The height is remembered per tile in `localStorage`
+(`suwu.baikal.todo-height`).
 
 ```
 ┌ Baikal ──────────────────────────────────── space: suwu-dev ─────────────┐
-│  TODO.md  ·  7 tickets  [filter…] [Open][Doing][Blocked][Review][Done] × │
+│  ☰ suwu-dev  TODO.md  7 tickets  [filter…] [Status 4/5 ▾] [FILE ORDER] [+] [×] │
 │  ┌ #05 ─────┐ ┌ #02 ─────┐ ┌ #07 ─────┐ ┌ #01 ─────┐ ┌ #03 ─────┐      │
 │  │ Write …  │ │ Fix …    │ │ Waiting… │ │ Tag v0.2 │ │ Rename … │  →     │
 │  │ [OPEN]   │ │ [DOING]  │ │[BLOCKED] │ │ [DONE]   │ │[REVIEW]  │ scroll │
@@ -145,9 +147,18 @@ remembered per tile in `localStorage` (`suwu.baikal.todo-height`).
 └──────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Header**: checklist mark, `space.name`, `TODO.md`, ticket count, filter
-  input, status filter chips, a view-order toggle, and a close `×` anchored at
-  the right edge.
+- **Header**: one flex-wrapping row with two groups — identity (checklist mark,
+  `space.name`, `TODO.md`, ticket count, the saving/saved/error indicator) and
+  controls (filter input, the status filter, the view-order toggle, `+` and the
+  close `×`).
+  - On a wide desktop tile both groups share a line.
+  - Below roughly 600 px — the phone shell, or a narrow pane — the controls
+    group wraps onto a second line **as a unit**, so the filter, status filter,
+    order, `+` and close always sit together instead of the close button being
+    left on a row of its own (what the five chips used to do).
+  - There is deliberately no breakpoint: the row count follows the tile's actual
+    width, and the header is measured and fed to the height floor, so wrapping
+    never costs a card its height.
 - **List**: one row of cards, left to right, in the selected order. Cards never
   wrap into columns; a list longer than the strip scrolls sideways under a thin
   scrollbar. A status is a chip on the card, never a column header — there are no
@@ -159,15 +170,24 @@ remembered per tile in `localStorage` (`suwu.baikal.todo-height`).
 - **Essence, not costume**: numbered tickets, a header rail, title/body/footer
   cards and status chips. No cream paper, no dark-red panel, no kitchen copy;
   material and type rules stay those of the rest of the tile.
-- **Create**: a `+ ticket` button in the header; it appends a `- [ ] ` item to
-  the file and shows the new card at the end of the row.
+- **Create**: a `+ ticket` button in the header; it inserts a ticket **in
+  Review** (`- [>] `) at the **head of the list** — before the first surviving
+  task, with that list's indentation and bullet — and shows the new card first
+  in the row. While the create is pending the ticket numbers are re-derived so
+  the new card is `#01` and nothing jumps when the save answers. Work is
+  recorded after it has been done, not when it is first thought of.
 - **Edit**: click text to edit inline (`textarea`, autosize); Enter/blur saves,
   Esc cancels. Click the status chip to choose a status.
 - **Delete**: the card `⋯` menu has Delete, with confirmation. It removes the
   whole task item — its first line plus any continuation/nested lines in the
   item's raw span — and leaves surrounding text alone.
-- **Filter**: case-insensitive substring over ticket text; status chips toggle
-  visibility; persisted per tile in localStorage.
+- **Filter**: a case-insensitive substring over ticket text, plus a status
+  filter that is a **multi-select dropdown** (one `Status 4/5 ▾` button instead
+  of five chips) — any combination such as Open + Doing + Blocked is valid, and
+  **Show all statuses** is the escape hatch from an empty selection. The default
+  is **Open + Doing + Blocked + Review** with Done off, so the strip shows what
+  is still in flight. An empty selection shows nothing rather than everything,
+  and the choice persists per tile in localStorage.
 - **View order**: a toggle switches between:
   - **Open first** (default): Open → Doing → Blocked → Review → Done, with file
     order kept inside each status;
@@ -316,9 +336,13 @@ Server algorithm:
    - the first-line text span after the marker and one space.
    Build a byte replacement for **only** that marker or text span. Reject
    multi-line new text in v1; reject an id that no longer exists.
-5. For each create, append a line to the end of the file, using the bullet and
-   indentation of the last task item, or `- ` when there is none. Status maps to
-   its marker. Ensure exactly one trailing newline.
+5. For each create, insert at the start of the **first task this batch does not
+   delete** — the head of the list — reusing that item's indentation and bullet
+   (`- ` when there is no surviving task, which falls back to the end of the
+   file). Several creates keep their order. Status maps to its marker, and the
+   file is still left with a trailing newline. Anchoring on a surviving item is
+   what keeps a create from colliding with a delete of the current first ticket
+   in the same batch, which would otherwise both claim byte 0 of that line.
 6. For each delete, index the matching item by id and replace its entire raw
    span (first line + continuation/nested children) with nothing. Deleting the
    only line in a list leaves no stranded blank item; surrounding blank lines are
@@ -446,7 +470,9 @@ frontend/src/lib/baikalTodo.ts                    // pure model, labels, view or
 
 - `TodoStatus`, `TODO_STATUSES` in display order (Open→Done);
 - `statusLabelKey(status)`, `statusTone(status)`;
-- `filterTodos(items, {text, statuses})`;
+- `filterTodos(items, {text, statuses})`; `defaultStatuses()` is the fresh
+  board's filter (everything but Done), and an explicit empty set matches
+  nothing;
 - `orderTodos(items, mode: 'status' | 'file')`; view-only;
 - `ticketNumber(ordinal)` → `#05`.
 
@@ -611,7 +637,9 @@ Frontend (`frontend/scripts/check-baikal.mjs` or new check):
 
 - status mapping and labels; filter by text/status; open-first vs file-order
   ordering; ordinal formatting; unknown marker fallback;
-- height clamp/reset helper: 290 px default and floor, drag bounds, persisted value;
+- height clamp/reset helper: the floor follows the measured chrome
+  (`todoHeightFloor`), drag bounds, persisted value, and the default-status
+  filter;
 - save-queue reducer: coalescing by id, max-wait, create+edit, edit during
   in-flight, flush on close, stop on conflict;
 - send payload builder: with/without carriage return, bracketed-paste path,
@@ -630,8 +658,9 @@ Manual checklist:
    header shows Saving… then Saved. Same for flipping several statuses quickly.
 6. Switch between open-first and file order; neither writes a reorder. Drag
    the bottom divider, reload, and confirm the height is restored; focus the
-   divider, nudge with arrows, Enter resets to 290 px, and dragging below 290 px
-   snaps back.
+   divider, nudge with arrows, Enter resets, and dragging below the floor (the
+   measured header + 246) snaps back — a full card is never clipped, on a wide
+   tile and on a phone.
 7. Send a ticket to the active terminal: edit the dialog text; “without Enter”
    leaves the text unexecuted, “with Enter” runs it; Esc sends nothing and
    `TODO.md` is unchanged. The button is disabled with no tab and on a
@@ -676,7 +705,11 @@ because the icon only appears once `hasTodo` is in the snapshot.
    line + continuation/nested lines) after confirmation. Drag-reorder is out;
    the view can be switched between open-first and file order, and neither
    writes a reorder.
-3. **Drawer height** starts at **290 px** and cannot go below it (70 %
-   maximum), remembered per tile; keyboard arrows nudge it and Enter resets it.
-4. **Send content** is the stored ticket text (inline markdown included), edited
+3. **Drawer height** starts at **290 px**; the floor follows the measured
+   chrome (header + conflict banner) + 246, so a full card always fits whether
+   the header wraps or not; remembered per tile, arrows nudge it, Enter resets.
+4. **A new ticket starts in Review** (`+` writes `- [>]`), and the status
+   filter is a multi-select that defaults to Open + Doing + Blocked + Review
+   with Done off; an empty selection shows nothing.
+5. **Send content** is the stored ticket text (inline markdown included), edited
    in the dialog; no plain-text toggle in v1.

@@ -121,22 +121,28 @@ func TestApplyTextIntoEmptyTicket(t *testing.T) {
 func TestApplyCreate(t *testing.T) {
 	p := newTestParser(t)
 
-	t.Run("into an indented list", func(t *testing.T) {
+	t.Run("joins the head of the list it belongs to", func(t *testing.T) {
+		// The only *task* is the indented one, so the new ticket joins that
+		// list and lands in front of it — not at the tail of the file.
 		md := "- first\n  - [/] nested\n"
 		out := apply(t, p, md, Ops{Creates: []Create{{Text: "brand new"}}})
-		if !strings.HasSuffix(out, "  - [ ] brand new\n") {
-			t.Errorf("got %q", out)
+		want := "- first\n  - [ ] brand new\n  - [/] nested\n"
+		if out != want {
+			t.Errorf("got %q\nwant %q", out, want)
 		}
 		if strings.Count(out, "\n\n") != 0 {
 			t.Errorf("create added a blank line: %q", out)
 		}
 	})
 
-	t.Run("appends after a file with no newline", func(t *testing.T) {
-		md := "- [ ] only"
+	t.Run("inserts at the head and still ends the file with a newline", func(t *testing.T) {
+		md := "- [ ] only" // no trailing newline
 		out := apply(t, p, md, Ops{Creates: []Create{{Text: "second", Status: StatusDone}}})
-		if out != "- [ ] only\n- [x] second\n" {
+		if out != "- [x] second\n- [ ] only\n" {
 			t.Errorf("got %q", out)
+		}
+		if !strings.HasSuffix(out, "\n") {
+			t.Errorf("a create must leave a trailing newline: %q", out)
 		}
 	})
 
@@ -149,7 +155,7 @@ func TestApplyCreate(t *testing.T) {
 
 	t.Run("with an explicit status", func(t *testing.T) {
 		out := apply(t, p, "- [ ] a\n", Ops{Creates: []Create{{Text: "b", Status: StatusReview}}})
-		if out != "- [ ] a\n- [>] b\n" {
+		if out != "- [>] b\n- [ ] a\n" {
 			t.Errorf("got %q", out)
 		}
 	})
@@ -157,9 +163,31 @@ func TestApplyCreate(t *testing.T) {
 	t.Run("keeps prose after the list", func(t *testing.T) {
 		md := "- [ ] a\n\ntrailing prose\n"
 		out := apply(t, p, md, Ops{Creates: []Create{{Text: "b"}}})
-		want := "- [ ] a\n\ntrailing prose\n- [ ] b\n"
+		want := "- [ ] b\n- [ ] a\n\ntrailing prose\n"
 		if out != want {
 			t.Errorf("got %q\nwant %q", out, want)
+		}
+	})
+
+	t.Run("creates more than one ticket at the head, in order", func(t *testing.T) {
+		md := "- [ ] a\n- [ ] b\n"
+		out := apply(t, p, md, Ops{Creates: []Create{{Text: "one"}, {Text: "two"}}})
+		if out != "- [ ] one\n- [ ] two\n- [ ] a\n- [ ] b\n" {
+			t.Errorf("got %q", out)
+		}
+	})
+
+	// A create anchors on the first *surviving* task, so deleting the current
+	// head in the same batch cannot make both edits fight over byte 0.
+	t.Run("create alongside deleting the current first ticket", func(t *testing.T) {
+		md := "- [ ] going away\n- [ ] stay\n"
+		items := parse(t, p, md)
+		out := apply(t, p, md, Ops{
+			Deletes: []string{items[0].ID},
+			Creates: []Create{{Text: "new head"}},
+		})
+		if out != "- [ ] new head\n- [ ] stay\n" {
+			t.Errorf("got %q", out)
 		}
 	})
 }
@@ -226,7 +254,7 @@ func TestApplyMixedBatch(t *testing.T) {
 		Deletes: []string{items[1].ID},
 		Creates: []Create{{Text: "delta"}},
 	})
-	want := "- [x] alpha\n- [x] renamed\n- [ ] delta\n"
+	want := "- [ ] delta\n- [x] alpha\n- [x] renamed\n"
 	if out != want {
 		t.Errorf("got %q\nwant %q", out, want)
 	}
@@ -342,17 +370,43 @@ func TestApplyReplacementsRejectsOverlap(t *testing.T) {
 	}
 }
 
-// The append target follows the last ticket, so a create lands in the list the
-// user was working in rather than at column zero.
-func TestAppendTarget(t *testing.T) {
+// New tickets anchor on the head of the list: the first task the batch does
+// not delete, which is also what keeps a create from colliding with a delete of
+// that same ticket.
+func TestInsertTarget(t *testing.T) {
 	p := newTestParser(t)
+
 	items := parse(t, p, "- [ ] a\n  - [/] nested\n")
-	prefix, bullet := appendTarget(items)
-	if prefix != "  " || bullet != "-" {
-		t.Errorf("got prefix %q bullet %q", prefix, bullet)
+	at, prefix, bullet := insertTarget(items, nil)
+	if at != 0 || prefix != "" || bullet != "-" {
+		t.Errorf("head of a flat list: at=%d prefix=%q bullet=%q", at, prefix, bullet)
 	}
-	prefix, bullet = appendTarget(nil)
-	if prefix != "" || bullet != "-" {
-		t.Errorf("empty board: prefix %q bullet %q", prefix, bullet)
+
+	indented := parse(t, p, "- first\n  - [/] nested\n")
+	at, prefix, bullet = insertTarget(indented, nil)
+	if prefix != "  " || bullet != "-" {
+		t.Errorf("joined the indented list: prefix=%q bullet=%q", prefix, bullet)
+	}
+	if at != len("- first\n") {
+		t.Errorf("at=%d, want the start of the indented task", at)
+	}
+
+	// Deleting the head of a flat list moves the anchor to the next surviving
+	// task — which is indented, so the new ticket joins that list.
+	two := parse(t, p, "- [ ] a\n  - [/] nested\n")
+	at, prefix, bullet = insertTarget(two, map[string]bool{two[0].ID: true})
+	if at != len("- [ ] a\n") || prefix != "  " || bullet != "-" {
+		t.Errorf("head deleted: at=%d prefix=%q bullet=%q", at, prefix, bullet)
+	}
+
+	// Every task deleted leaves nothing to anchor on.
+	at, _, _ = insertTarget(indented, map[string]bool{indented[0].ID: true})
+	if at != -1 {
+		t.Errorf("no survivor: at=%d, want -1", at)
+	}
+
+	at, prefix, bullet = insertTarget(nil, nil)
+	if at != -1 || prefix != "" || bullet != "-" {
+		t.Errorf("empty board: at=%d prefix=%q bullet=%q", at, prefix, bullet)
 	}
 }

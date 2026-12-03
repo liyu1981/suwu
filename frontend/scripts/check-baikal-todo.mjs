@@ -6,9 +6,11 @@
 // round-trip, and the height clamp.
 import assert from 'node:assert/strict';
 import {
+  TODO_CARD_MIN,
   TODO_HEIGHT_DEFAULT,
   TODO_STATUSES,
   clampTodoHeight,
+  defaultStatuses,
   filterTodos,
   orderTodos,
   parseStatuses,
@@ -17,6 +19,7 @@ import {
   statusForMarker,
   statusLabelKey,
   statusTone,
+  todoHeightFloor,
   TODO_STATUS_EMOJI,
   ticketNumber,
   EMPTY_DRAFT,
@@ -116,10 +119,29 @@ assert.deepEqual(
   ['a', 'c'],
   'multiple statuses are OR-ed',
 );
+// A set is taken literally, even when it is empty: clearing every status shows
+// nothing rather than quietly showing everything. Omitting the field is the
+// only "no status filter".
+assert.deepEqual(filterTodos(board, { statuses: new Set() }), [], 'an empty status set matches nothing');
 assert.deepEqual(
-  filterTodos(board, { statuses: new Set() }).map((i) => i.id),
+  filterTodos(board, {}).map((i) => i.id),
   ['a', 'b', 'c', 'd'],
-  'an empty status set means no status filter',
+  'omitting statuses means no status filter',
+);
+
+// The fresh-board default: everything but done.
+const fresh = defaultStatuses();
+assert.deepEqual(
+  [...fresh].map((s) => s).sort(),
+  ['blocked', 'doing', 'open', 'review'],
+  'default = open + doing + blocked + review, done off',
+);
+assert.equal(fresh.has('done'), false, 'done starts filtered out');
+assert.equal(fresh.size, 4);
+assert.deepEqual(
+  filterTodos(board, { statuses: defaultStatuses() }).map((i) => i.id),
+  ['a', 'b', 'c'],
+  'the default hides done and keeps the rest',
 );
 assert.deepEqual(
   filterTodos(board, { text: 'v0', statuses: new Set(['done']) }).map((i) => i.id),
@@ -184,6 +206,27 @@ assert.equal(readTodoHeight('250'), 290, 'a stale value is floored');
 assert.equal(readTodoHeight('320'), 320);
 assert.equal(readTodoHeight('320.6'), 321);
 
+// The floor follows the measured chrome, because the header is one line on a
+// wide tile and wraps on a narrow one — a fixed 290 clipped the card on a phone.
+assert.equal(TODO_CARD_MIN, 224, 'the card is the 1:1 w-56 ticket');
+assert.equal(todoHeightFloor(0), 290, 'unmeasured chrome falls back to the base');
+assert.equal(todoHeightFloor(41), 290, 'one header row already fits in the base');
+assert.equal(todoHeightFloor(73), 319, 'two header rows push the floor up');
+assert.equal(todoHeightFloor(110), 356, 'header plus the conflict banner');
+assert.equal(todoHeightFloor(-10), 290, 'a bad measurement cannot lower the floor');
+
+// A dragged or stored height below the measured floor is lifted, and the card
+// is never smaller than the 246px it needs (224 card + 16 row pad + 6 handle).
+assert.equal(clampTodoHeight(290, 900, 73), 319, '290 with a two-row header');
+assert.equal(clampTodoHeight(500, 900, 73), 500, 'above the floor it is untouched');
+assert.equal(clampTodoHeight(200, 900, 110), 356, 'dragging below the floor snaps up');
+assert.equal(readTodoHeight('250', 73), 319, 'a stale value is re-floored too');
+assert.equal(
+  todoHeightFloor(73) - 73,
+  TODO_CARD_MIN + 22,
+  'chrome + card + row padding + handle is what the floor guarantees',
+);
+
 console.log('check-baikal-todo: ok');
 
 // ── the save queue's pure half ───────────────────────────────────────────────
@@ -225,9 +268,18 @@ const withCreate = mergeDraft(
   draft({ creates: [{ tmpId: 'tmp-1', text: 'new', status: 'doing' }] }),
 );
 assert.equal(withCreate.length, 3, 'a pending create appears on the board');
-assert.equal(withCreate[2].id, 'tmp-1');
-assert.equal(withCreate[2].ordinal, 3, 'a create is numbered after the last ticket');
-assert.equal(withCreate[2].text, 'new');
+// A create is written at the head of the file, so it is shown first and the
+// numbers are the ones the save will leave behind — no jump when it answers.
+assert.equal(withCreate[0].id, 'tmp-1', 'a create is shown at the head');
+assert.equal(withCreate[0].ordinal, 1, 'the new ticket is #01');
+assert.equal(withCreate[0].text, 'new');
+assert.equal(withCreate[1].id, 'a', 'the old tickets follow');
+assert.equal(withCreate[1].ordinal, 2, 'everything behind the insert shifts');
+assert.equal(withCreate[2].ordinal, 3, 'including the last');
+
+// With nothing to insert the server's ordinals are already the file's, so a
+// delete alone must not renumber the survivors.
+assert.equal(mergeDraft(base, draft({ deletes: new Set(['a']) }))[0].ordinal, 2);
 
 // subtract: only what the server confirmed is dropped; a second keystroke
 // during the write survives.

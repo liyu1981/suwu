@@ -148,11 +148,13 @@ func Apply(md []byte, items []Item, ops Ops) ([]byte, error) {
 	}
 
 	if len(ops.Creates) > 0 {
-		prefix, bullet := appendTarget(items)
+		// A new ticket joins the head of the list rather than its tail: the
+		// first task that survives this batch is where the list starts, so the
+		// card lands at the top of the board and in the same place after the
+		// save. With no task left to anchor on it falls back to the end of the
+		// file.
+		at, prefix, bullet := insertTarget(items, seenDelete)
 		var extra []byte
-		if len(md) > 0 && md[len(md)-1] != '\n' {
-			extra = append(extra, '\n')
-		}
 		for _, c := range ops.Creates {
 			if len(c.Text) > maxTicketBytes {
 				return nil, fmt.Errorf("new ticket is over %d bytes", maxTicketBytes)
@@ -174,7 +176,16 @@ func Apply(md []byte, items []Item, ops Ops) ([]byte, error) {
 			extra = append(extra, line...)
 			extra = append(extra, '\n')
 		}
-		repls = append(repls, replacement{start: len(md), end: len(md), with: extra})
+		if at < 0 {
+			at = len(md)
+		}
+		repls = append(repls, replacement{start: at, end: at, with: extra})
+		// A create leaves the file with a trailing newline, wherever it landed.
+		// It is a separate zero-width edit at EOF so the mid-file insertion above
+		// never has to touch the rest of the document.
+		if len(md) > 0 && md[len(md)-1] != '\n' {
+			repls = append(repls, replacement{start: len(md), end: len(md), with: []byte{'\n'}})
+		}
 	}
 
 	return applyReplacements(md, repls)
@@ -214,23 +225,25 @@ func hasSpaceBefore(md []byte, pos int) bool {
 	return b == ' ' || b == '\t'
 }
 
-// appendTarget picks the bullet and indentation a new ticket should reuse: the
-// last ticket in file order, so a create lands in the list you were working in.
-// With no tickets at all, a plain `- ` is the friendliest default.
-func appendTarget(items []Item) (prefix, bullet string) {
-	if len(items) == 0 {
-		return "", "-"
-	}
-	last := items[0]
-	for _, it := range items[1:] {
-		if it.RawStart > last.RawStart {
-			last = it
+// insertTarget picks where new tickets go: the start of the first task this
+// batch does not delete, so a create lands at the head of the list and shares
+// its indentation and bullet. -1 means "no surviving task" and the caller falls
+// back to the end of the file with a plain `- ` bullet.
+//
+// Anchoring on a surviving item also keeps a create from colliding with a
+// delete of the current first ticket in the same batch: they would otherwise
+// both want byte 0 of that line.
+func insertTarget(items []Item, deleted map[string]bool) (at int, prefix, bullet string) {
+	for _, it := range items {
+		if deleted[it.ID] {
+			continue
 		}
+		if it.Bullet == "" {
+			return it.LineStart, it.Prefix, "-"
+		}
+		return it.LineStart, it.Prefix, it.Bullet
 	}
-	if last.Bullet == "" {
-		return last.Prefix, "-"
-	}
-	return last.Prefix, last.Bullet
+	return -1, "", "-"
 }
 
 // valid reports whether s is one of the five statuses the vocabulary defines.

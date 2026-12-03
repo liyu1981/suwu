@@ -931,6 +931,10 @@
       "close": "Close TODO.md",
       "ticketCount": "{{count}} tickets",
       "filter": "Filter tickets",
+      "statusFilter": "Status",
+      "statusFilterHint": "{{selected}} of {{total}} statuses selected",
+      "showAllStatuses": "Show all statuses",
+
       "viewToFile": "File order",
       "viewByStatus": "Open first",
       "loading": "Loading TODO.md\u2026",

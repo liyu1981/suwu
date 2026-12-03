@@ -450,11 +450,15 @@ func TestApplyTodoBatch(t *testing.T) {
 		}
 		file, items := res.file, res.items
 		got, _ := os.ReadFile(filepath.Join(dir, "TODO.md"))
-		if string(got) != "- [ ] first\n- [x] second\n" {
+		// A create lands at the head of the list, not its tail.
+		if string(got) != "- [x] second\n- [ ] first\n" {
 			t.Errorf("file = %q", got)
 		}
-		if len(items) != 2 || items[1].Status != todomd.StatusDone {
+		if len(items) != 2 || items[0].Status != todomd.StatusDone {
 			t.Errorf("items = %+v", items)
+		}
+		if items[0].Ordinal != 1 || items[1].Ordinal != 2 {
+			t.Errorf("ordinals = %d,%d, want 1,2", items[0].Ordinal, items[1].Ordinal)
 		}
 		// The returned etag must match a fresh read, or the next save 409s.
 		fresh, err := readTodoAt(dir)

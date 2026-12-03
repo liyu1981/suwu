@@ -134,10 +134,25 @@ export function ticketNumber(ordinal: number): string {
   return `#${String(n).padStart(2, '0')}`;
 }
 
+/**
+ * The statuses a fresh board shows: every ticket but Done, so the list is what
+ * is still in flight. Explicitly deselected statuses stay deselected — the
+ * filter is a multi-select, not a fixed list, and this is only what you get
+ * before you touch it.
+ */
+export const TODO_STATUS_DEFAULT: readonly TodoStatus[] = ['open', 'doing', 'blocked', 'review'];
+
+/** A fresh status filter. */
+export function defaultStatuses(): Set<TodoStatus> {
+  return new Set(TODO_STATUS_DEFAULT);
+}
+
 export interface TodoFilter {
   /** Case-insensitive substring over the ticket text. */
   text?: string;
-  /** Statuses to show; an empty set means "no status filter" (show all). */
+  /** Statuses to show. Omitted means no status filter at all; a set — even an
+   *  empty one — is taken literally, so clearing every status shows nothing
+   *  rather than quietly showing everything. */
   statuses?: ReadonlySet<TodoStatus>;
 }
 
@@ -146,7 +161,7 @@ export function filterTodos(items: readonly TodoItem[], filter: TodoFilter = {})
   const needle = (filter.text ?? '').trim().toLowerCase();
   const statuses = filter.statuses;
   return items.filter((item) => {
-    if (statuses && statuses.size > 0 && !statuses.has(item.status)) return false;
+    if (statuses !== undefined && !statuses.has(item.status)) return false;
     if (!needle) return true;
     return item.text.toLowerCase().includes(needle);
   });
@@ -178,33 +193,53 @@ export function parseStatuses(raw: unknown): Set<TodoStatus> {
 }
 
 /**
- * The height the drawer opens at, and the floor it cannot be dragged below.
- *
- * 290 = the header (~40px) + the card's 1:1 minimum (w-56 = 224px) + the row
- * padding and the resize handle. Anything shorter scrolls a single card, which
- * is exactly what the floor exists to avoid.
+ * The height the drawer opens at, and the base floor it cannot be dragged
+ * below. The real floor is `todoHeightFloor(chrome)`: a card needs 224 px and
+ * the chrome above and below it varies — the header is one line on a wide tile
+ * and wraps on a narrow one, and the conflict banner adds a row. A single
+ * number cannot cover both, so the caller measures its chrome and the floor
+ * follows it.
  */
 export const TODO_HEIGHT_DEFAULT = 290;
 
-/** The smallest height the drawer may be dragged to. */
+/** Base floor while the chrome is still being measured. */
 export const TODO_HEIGHT_MIN = 290;
 
-/** Clamp a dragged height into TODO_HEIGHT_MIN … 70% of the content area. */
-export function clampTodoHeight(height: number, available: number): number {
-  const max = Math.max(TODO_HEIGHT_MIN, Math.round(available * 0.7));
-  if (!Number.isFinite(height)) return TODO_HEIGHT_DEFAULT;
-  return Math.min(max, Math.max(TODO_HEIGHT_MIN, Math.round(height)));
+/** The card's own minimum: `w-56`, the 1:1 ticket. */
+export const TODO_CARD_MIN = 224;
+
+/** Padding around the row of cards (`py-2`) and the resize handle (`h-1.5`). */
+export const TODO_ROW_PAD = 16;
+export const TODO_HANDLE = 6;
+
+/**
+ * The smallest height at which a full card fits without a scrollbar:
+ * chrome + card + row padding + handle.
+ */
+export function todoHeightFloor(chrome: number): number {
+  const measured = Math.round(chrome) + TODO_CARD_MIN + TODO_ROW_PAD + TODO_HANDLE;
+  return Math.max(TODO_HEIGHT_MIN, measured);
+}
+
+/** Clamp a dragged height into `todoHeightFloor(chrome)` … 70% of the area. */
+export function clampTodoHeight(height: number, available: number, chrome = 0): number {
+  const floor = todoHeightFloor(chrome);
+  const max = Math.max(floor, Math.round(available * 0.7));
+  if (!Number.isFinite(height)) return Math.max(TODO_HEIGHT_DEFAULT, floor);
+  return Math.min(max, Math.max(floor, Math.round(height)));
 }
 
 /** Where the dragged height is remembered, per tile. */
 export const TODO_HEIGHT_KEY = 'suwu.baikal.todo-height';
 
 /** Read the stored height, falling back to the default when absent or broken. */
-export function readTodoHeight(raw: string | null): number {
-  if (raw === null) return TODO_HEIGHT_DEFAULT;
+export function readTodoHeight(raw: string | null, chrome = 0): number {
+  if (raw === null) return Math.max(TODO_HEIGHT_DEFAULT, todoHeightFloor(chrome));
   const value = Number(raw);
-  if (!Number.isFinite(value) || value <= 0) return TODO_HEIGHT_DEFAULT;
-  return clampTodoHeight(value, Number.POSITIVE_INFINITY);
+  if (!Number.isFinite(value) || value <= 0) {
+    return Math.max(TODO_HEIGHT_DEFAULT, todoHeightFloor(chrome));
+  }
+  return clampTodoHeight(value, Number.POSITIVE_INFINITY, chrome);
 }
 
 // the save queue's pure half: draft, merge, confirm, re-key
@@ -250,23 +285,29 @@ function samePatch(a: TodoPatch, b: TodoPatch): boolean {
 /** Server truth with the local draft laid over it: what the board shows. */
 export function mergeDraft(items: readonly TodoItem[], draft: TodoDraft): TodoItem[] {
   const out: TodoItem[] = [];
-  for (const item of items) {
-    if (draft.deletes.has(item.id)) continue;
-    const patch = draft.updates.get(item.id);
-    out.push(patch ? { ...item, ...patch } : item);
-  }
-  let next = out.reduce((max, item) => Math.max(max, item.ordinal), 0);
+  // A create is written at the head of the file (pkg/todomd's insertTarget), so
+  // it has to be *shown* first too — otherwise the card would jump from the
+  // right end of the row to the left the moment the save answers.
   for (const create of draft.creates) {
-    next += 1;
     out.push({
       id: create.tmpId,
-      ordinal: next,
+      ordinal: 0,
       line: 0,
       status: create.status,
       text: create.text,
     });
   }
-  return out;
+  for (const item of items) {
+    if (draft.deletes.has(item.id)) continue;
+    const patch = draft.updates.get(item.id);
+    out.push(patch ? { ...item, ...patch } : item);
+  }
+  // While something is pending the numbers are re-derived from display order:
+  // the new ticket is #01 and everything behind it shifts, which is exactly what
+  // the file will say once the save lands. With nothing to insert the server's
+  // ordinals already match the file, so they are left alone.
+  if (draft.creates.length === 0) return out;
+  return out.map((item, index) => ({ ...item, ordinal: index + 1 }));
 }
 
 /** Drop the entries a completed save has just confirmed. */

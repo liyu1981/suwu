@@ -928,6 +928,10 @@
       "close": "关闭 TODO.md",
       "ticketCount": "{{count}} \u6761",
       "filter": "\u7b5b\u9009\u4e8b\u9879",
+      "statusFilter": "\u72b6\u6001",
+      "statusFilterHint": "\u5df2\u9009 {{selected}}/{{total}} \u9879\u72b6\u6001",
+      "showAllStatuses": "\u663e\u793a\u5168\u90e8\u72b6\u6001",
+
       "viewToFile": "\u6587\u4ef6\u987a\u5e8f",
       "viewByStatus": "\u5f85\u529e\u4f18\u5148",
       "loading": "\u6b63\u5728\u52a0\u8f7d TODO.md\u2026",

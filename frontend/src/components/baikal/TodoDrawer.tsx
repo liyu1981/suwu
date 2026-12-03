@@ -1,12 +1,22 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 import { CloseIcon, TodoListIcon } from '../icons';
 import { TodoBoard } from './TodoBoard';
 import { TodoSendDialog } from './TodoSendDialog';
+import { StatusFilterMenu } from './StatusFilterMenu';
 import { useBaikalTodo } from './useBaikalTodo';
 import { useTodoHeight } from './useTodoHeight';
 import {
+  defaultStatuses,
   filterTodos,
   orderTodos,
   parseStatuses,
@@ -46,16 +56,20 @@ interface StoredView {
 }
 
 function readView(): { mode: TodoViewMode; statuses: Set<TodoStatus> } {
+  const fallback = { mode: 'status' as TodoViewMode, statuses: defaultStatuses() };
   try {
     const raw = window.localStorage.getItem(VIEW_KEY);
-    if (!raw) return { mode: 'status', statuses: new Set() };
+    if (!raw) return fallback;
     const parsed = JSON.parse(raw) as StoredView;
+    // An empty or missing array is how the pre-multi-select build recorded
+    // "no filter": read it as "untouched" rather than "nothing selected".
+    const stored = Array.isArray(parsed.statuses) && parsed.statuses.length > 0;
     return {
       mode: parsed.mode === 'file' ? 'file' : 'status',
-      statuses: parseStatuses(parsed.statuses),
+      statuses: stored ? parseStatuses(parsed.statuses) : defaultStatuses(),
     };
   } catch {
-    return { mode: 'status', statuses: new Set() };
+    return fallback;
   }
 }
 
@@ -80,7 +94,22 @@ export function TodoDrawer({
 }: TodoDrawerProps) {
   const { t } = useTranslation();
   const todo = useBaikalTodo(space.id, session);
-  const { height, rootRef, handleProps, dragging } = useTodoHeight(t('baikal.todo.resize'));
+  const chromeRef = useRef<HTMLDivElement>(null);
+  const [chrome, setChrome] = useState(0);
+  // Measured before paint so the floor is right on the first frame: the header
+  // is one line on a wide tile and wraps on a narrow one, and the conflict
+  // banner adds a row, so the floor has to follow whatever is actually there.
+  useLayoutEffect(() => {
+    const el = chromeRef.current;
+    if (!el) return;
+    const measure = () => setChrome(el.getBoundingClientRect().height);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const { height, rootRef, handleProps, dragging } = useTodoHeight(t('baikal.todo.resize'), chrome);
 
   const stored = useMemo(readView, []);
   const [mode, setMode] = useState<TodoViewMode>(stored.mode);
@@ -108,6 +137,10 @@ export function TodoDrawer({
     },
     [mode, statuses, updateView],
   );
+
+  const showAllStatuses = useCallback(() => {
+    updateView(mode, new Set(TODO_STATUSES));
+  }, [mode, updateView]);
 
   const switchMode = useCallback(() => {
     updateView(mode === 'status' ? 'file' : 'status', statuses);
@@ -203,92 +236,94 @@ export function TodoDrawer({
       style={{ height }}
       className="flex shrink-0 flex-col border-b border-white/[0.06]"
     >
-      <header className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-white/[0.06] px-2 py-1.5 glass-control">
-        <TodoListIcon className="h-3.5 w-3.5 shrink-0 text-sky-300/80" />
-        <span className="max-w-40 truncate text-xs font-semibold text-white/80">{space.name}</span>
-        <span className="text-[10px] text-white/35">{t('baikal.todo.title')}</span>
-        <span className="text-[10px] tabular-nums text-white/30">
-          {t('baikal.todo.ticketCount', { count: todo.visibleItems.length })}
-        </span>
-        <SaveIndicator save={todo.save} error={todo.saveError} onRetry={todo.retrySave} />
-        <span className="min-w-0 flex-1" />
+      {/* The chrome is measured (see the useLayoutEffect above): its height is
+          what the drawer's height floor is built from, so a full card always
+          fits whether this header wraps or not. */}
+      <div ref={chromeRef} className="shrink-0 glass-control">
+        {/* One header, wrapping: on a wide desktop tile the identity and the
+            controls share a line, and below ~600px (the phone shell, a narrow
+            pane) the controls wrap onto a second — without a breakpoint, so any
+            tile width lands where it fits. The chrome is measured either way,
+            so the strip's floor follows the height it actually takes. */}
+        <header className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1.5">
+          <div className="flex h-7 min-w-0 flex-auto items-center gap-2">
+            <TodoListIcon className="h-3.5 w-3.5 shrink-0 text-sky-300/80" />
+            <span className="min-w-0 truncate text-xs font-semibold text-white/80">
+              {space.name}
+            </span>
+            <span className="shrink-0 text-[10px] text-white/35">{t('baikal.todo.title')}</span>
+            <span className="shrink-0 text-[10px] tabular-nums text-white/30">
+              {t('baikal.todo.ticketCount', { count: todo.visibleItems.length })}
+            </span>
+            <SaveIndicator save={todo.save} error={todo.saveError} onRetry={todo.retrySave} />
+            <span className="min-w-0 flex-1" />
+          </div>
 
-        <input
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder={t('baikal.todo.filter')}
-          aria-label={t('baikal.todo.filter')}
-          spellCheck={false}
-          autoCapitalize="off"
-          autoCorrect="off"
-          className="h-7 w-32 min-w-0 rounded-[6px] border border-white/10 bg-black/30 px-2 text-xs text-slate-100 placeholder:text-white/25 focus-visible:border-sky-400/50 focus-visible:outline-none"
-        />
+          {/* The controls travel as one group, so a wrap moves them together
+              onto their own line rather than splitting the toolbar in half.
+              min-w-0 lets the group shrink when that line is the narrow one. */}
+          <div className="flex h-7 min-w-0 items-center gap-1.5">
+            <input
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              placeholder={t('baikal.todo.filter')}
+              aria-label={t('baikal.todo.filter')}
+              spellCheck={false}
+              autoCapitalize="off"
+              autoCorrect="off"
+              className="h-7 min-w-0 flex-1 rounded-[6px] border border-white/10 bg-black/30 px-2 text-xs text-slate-100 placeholder:text-white/25 focus-visible:border-sky-400/50 focus-visible:outline-none"
+            />
 
-        <div className="flex shrink-0 items-center gap-0.5">
-          {TODO_STATUSES.map((status) => {
-            const active = statuses.size === 0 || statuses.has(status);
-            return (
-              <button
-                key={status}
-                type="button"
-                aria-pressed={statuses.has(status)}
-                onClick={() => toggleStatus(status)}
-                title={t(`baikal.todo.status.${status}`)}
-                className={cn(
-                  'rounded-[4px] border px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide transition',
-                  active
-                    ? 'border-white/20 bg-white/[0.08] text-white/75'
-                    : 'border-white/10 bg-transparent text-white/30 hover:text-white/60',
-                )}
-              >
-                {t(`baikal.todo.status.${status}`)}
-              </button>
-            );
-          })}
-        </div>
+            <StatusFilterMenu
+              statuses={statuses}
+              onToggle={toggleStatus}
+              onShowAll={showAllStatuses}
+            />
 
-        <button
-          type="button"
-          onClick={switchMode}
-          title={t(mode === 'status' ? 'baikal.todo.viewToFile' : 'baikal.todo.viewByStatus')}
-          className="h-7 shrink-0 rounded-[6px] border border-white/10 bg-white/[0.04] px-2 text-[10px] font-medium uppercase tracking-wide text-white/60 transition hover:bg-white/[0.08] hover:text-white"
-        >
-          {t(mode === 'status' ? 'baikal.todo.viewToFile' : 'baikal.todo.viewByStatus')}
-        </button>
+            <button
+              type="button"
+              onClick={switchMode}
+              title={t(mode === 'status' ? 'baikal.todo.viewToFile' : 'baikal.todo.viewByStatus')}
+              className="h-7 shrink-0 rounded-[6px] border border-white/10 bg-white/[0.04] px-2 text-[10px] font-medium uppercase tracking-wide text-white/60 transition hover:bg-white/[0.08] hover:text-white"
+            >
+              {t(mode === 'status' ? 'baikal.todo.viewToFile' : 'baikal.todo.viewByStatus')}
+            </button>
 
-        <button
-          type="button"
-          onClick={() => todo.createItem('', 'open')}
-          aria-label={t('baikal.todo.newTicket')}
-          title={t('baikal.todo.newTicketHint')}
-          className="grid h-7 w-7 shrink-0 place-items-center rounded-[6px] border border-white/10 bg-white/[0.04] text-sm leading-none text-white/60 transition hover:bg-white/[0.08] hover:text-white"
-        >
-          +
-        </button>
+            <button
+              type="button"
+              onClick={() => todo.createItem('', 'review')}
+              aria-label={t('baikal.todo.newTicket')}
+              title={t('baikal.todo.newTicketHint')}
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-[6px] border border-white/10 bg-white/[0.04] text-sm leading-none text-white/60 transition hover:bg-white/[0.08] hover:text-white"
+            >
+              +
+            </button>
 
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t('baikal.todo.close')}
-          title={t('baikal.todo.close')}
-          className="grid h-7 w-7 shrink-0 place-items-center rounded-[6px] text-white/45 transition hover:bg-white/10 hover:text-white/80"
-        >
-          <CloseIcon className="h-3.5 w-3.5" />
-        </button>
-      </header>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label={t('baikal.todo.close')}
+              title={t('baikal.todo.close')}
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-[6px] text-white/45 transition hover:bg-white/10 hover:text-white/80"
+            >
+              <CloseIcon className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </header>
 
-      {todo.conflict && (
-        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-200">
-          <span className="min-w-0 flex-1">{t('baikal.todo.conflict')}</span>
-          <button
-            type="button"
-            onClick={doReload}
-            className="shrink-0 rounded-[4px] border border-amber-400/40 px-2 py-0.5 text-[11px] font-medium transition hover:bg-amber-400/20"
-          >
-            {confirmReload ? t('baikal.todo.reloadConfirm') : t('baikal.todo.reload')}
-          </button>
-        </div>
-      )}
+        {todo.conflict && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-amber-500/20 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-200">
+            <span className="min-w-0 flex-1">{t('baikal.todo.conflict')}</span>
+            <button
+              type="button"
+              onClick={doReload}
+              className="shrink-0 rounded-[4px] border border-amber-400/40 px-2 py-0.5 text-[11px] font-medium transition hover:bg-amber-400/20"
+            >
+              {confirmReload ? t('baikal.todo.reloadConfirm') : t('baikal.todo.reload')}
+            </button>
+          </div>
+        )}
+      </div>
 
       <div className="flex min-h-0 flex-1 flex-col">{body}</div>
 

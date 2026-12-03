@@ -2,13 +2,20 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   clampTodoHeight,
   readTodoHeight,
+  todoHeightFloor,
   TODO_HEIGHT_DEFAULT,
   TODO_HEIGHT_KEY,
 } from '../../lib/baikalTodo';
 
 /**
- * The TODO drawer's height: 290 px to start (its floor too), dragged from the divider at its
+ * The TODO drawer's height: 290 px to start, dragged from the divider at its
  * bottom edge, remembered per tile.
+ *
+ * The floor follows the strip's chrome (`chrome`, the measured height of the
+ * header and the conflict banner) rather than a fixed number: the header is one
+ * line on a wide tile and wraps on a narrow one, so only the caller knows how
+ * much room is left for a card. Whatever the chrome measures, the floor is what
+ * lets a full 224 px card fit with no scrollbar — on desktop and on a phone.
  *
  * The parent's height is read at drag time rather than observed, because the
  * drawer sits above the tab bar and the terminal — the content area it may
@@ -31,9 +38,6 @@ export interface TodoHeight {
   dragging: boolean;
 }
 
-/** Matches TODO_HEIGHT_MIN: a full card plus the strip's chrome. */
-const MIN = 290;
-
 function read(): number {
   try {
     return readTodoHeight(window.localStorage.getItem(TODO_HEIGHT_KEY));
@@ -42,10 +46,17 @@ function read(): number {
   }
 }
 
-export function useTodoHeight(ariaLabel: string): TodoHeight {
+export function useTodoHeight(ariaLabel: string, chrome = 0): TodoHeight {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const [height, setHeight] = useState<number>(read);
   const [dragging, setDragging] = useState(false);
+  const floor = todoHeightFloor(chrome);
+
+  // The chrome is measured after the first paint, so a stored 290 can be below
+  // the real floor for a frame; lift it rather than flashing a clipped card.
+  useEffect(() => {
+    setHeight((current) => (current >= floor ? current : floor));
+  }, [floor]);
 
   // Persist on settle: every pointer move would be a localStorage write.
   useEffect(() => {
@@ -73,9 +84,9 @@ export function useTodoHeight(ariaLabel: string): TodoHeight {
       if (!parent) return;
       const box = parent.getBoundingClientRect();
       if (box.height < 1) return;
-      setHeight(clampTodoHeight(clientY - box.top, box.height));
+      setHeight(clampTodoHeight(clientY - box.top, box.height, chrome));
     },
-    [available],
+    [available, chrome],
   );
 
   const onPointerDown = useCallback(
@@ -110,20 +121,22 @@ export function useTodoHeight(ariaLabel: string): TodoHeight {
       const step = event.shiftKey ? 24 : 8;
       if (event.key === 'ArrowUp') {
         event.preventDefault();
-        setHeight((current) => clampTodoHeight(current - step, available()));
+        setHeight((current) => clampTodoHeight(current - step, available(), chrome));
       } else if (event.key === 'ArrowDown') {
         event.preventDefault();
-        setHeight((current) => clampTodoHeight(current + step, available()));
+        setHeight((current) => clampTodoHeight(current + step, available(), chrome));
       } else if (event.key === 'Home' || event.key === 'Enter') {
         event.preventDefault();
-        setHeight(TODO_HEIGHT_DEFAULT);
+        // Reset, but never below the floor: a default that clips a card would
+        // defeat the reason the floor exists.
+        setHeight(clampTodoHeight(TODO_HEIGHT_DEFAULT, available(), chrome));
       }
     },
-    [available],
+    [available, chrome],
   );
 
   return {
-    height: Math.max(MIN, height),
+    height: Math.max(floor, height),
     rootRef,
     dragging,
     handleProps: {
@@ -136,8 +149,8 @@ export function useTodoHeight(ariaLabel: string): TodoHeight {
       tabIndex: 0,
       'aria-orientation': 'horizontal',
       'aria-label': ariaLabel,
-      'aria-valuenow': height,
-      'aria-valuemin': MIN,
+      'aria-valuenow': Math.max(floor, height),
+      'aria-valuemin': floor,
       'aria-valuemax': 1000,
     },
   };

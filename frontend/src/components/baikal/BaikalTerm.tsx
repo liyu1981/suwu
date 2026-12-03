@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAtomValue } from 'jotai';
 import type { Terminal } from '@xterm/xterm';
@@ -41,6 +41,17 @@ export interface BaikalTermProps {
    * call this: the tab stays, and the pane reattaches when it can.
    */
   onDetached?: (terminal: string) => void;
+  /** The TODO drawer sends a ticket's text through this handle. */
+  ref?: React.Ref<BaikalTermHandle>;
+  /** Reports which terminal (or none) currently accepts input, so the caller
+   *  can tell a stale "ready" from the tab it is looking at. */
+  onSendReady?: (terminal: string | null) => void;
+}
+
+/** What the panel can ask of an attached terminal. */
+export interface BaikalTermHandle {
+  /** Paste `text`, then a carriage return when `run` is true. */
+  sendText: (text: string, run: boolean) => void;
 }
 
 type ConnState = 'connecting' | 'ready' | 'closed';
@@ -76,6 +87,8 @@ export function BaikalTerm({
   onSize,
   fontSize = FONT_DEFAULT,
   focusToken = 0,
+  ref,
+  onSendReady,
 }: BaikalTermProps) {
   const { t } = useTranslation();
   const fontFamily = useAtomValue(fontFamilyAtom);
@@ -191,6 +204,23 @@ export function BaikalTerm({
     },
     [recordSent, showToast, t, term],
   );
+
+  // The panel's send action: paste through the same door a snippet uses, so
+  // bracketed paste and the optional carriage return behave exactly as they do
+  // from the toolbar.
+  useImperativeHandle(
+    ref,
+    () => ({
+      sendText: (text: string, run: boolean) => insert({ text }, run),
+    }),
+    [insert],
+  );
+
+  // An observer never accepts input, and a socket that is not ready would drop
+  // the bytes: the drawer needs to know before it offers to send.
+  useEffect(() => {
+    onSendReady?.(state === 'ready' && !observe ? terminal : null);
+  }, [state, observe, terminal, onSendReady]);
 
   // Chords go through xterm so they take the same path as typed keys.
   const sendBytes = useCallback(

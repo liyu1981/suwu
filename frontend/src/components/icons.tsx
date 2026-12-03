@@ -336,6 +336,25 @@ export function TrashIcon({ className = 'h-3 w-3' }: { className?: string }) {
   );
 }
 
+/** A paper plane: send this ticket's text to the active terminal. */
+export function SendIcon({ className = 'h-3 w-3' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M21 3 10.5 13.5" />
+      <path d="M21 3 14.5 21 10.5 13.5 3 9.5 21 3Z" />
+    </svg>
+  );
+}
+
 /** A checklist: two ruled lines with a tick, for the TODO.md board. */
 export function TodoListIcon({ className = 'h-3 w-3' }: { className?: string }) {
   return (

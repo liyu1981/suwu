@@ -244,21 +244,42 @@ type todoResponse struct {
 	Items   []todomd.Item `json:"items"`
 }
 
-// handleBaikalTodo answers GET /api/baikal/todo?spaceId=&session=.
+// handleBaikalTodo dispatches the board's two verbs: GET reads, POST writes.
+// Both take the per-space lock so a save can never race a poll's read.
 func (s *Server) handleBaikalTodo(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		w.Header().Set("Allow", "GET")
+	switch r.Method {
+	case http.MethodGet:
+		s.handleBaikalTodoRead(w, r)
+	case http.MethodPost:
+		s.handleBaikalTodoWrite(w, r)
+	default:
+		w.Header().Set("Allow", "GET, POST")
 		writePlain(w, http.StatusMethodNotAllowed, "Method Not Allowed")
-		return
 	}
+}
+
+// todoSpaceID validates the one identifier the client is allowed to send.
+func todoSpaceID(r *http.Request) (string, bool) {
+	spaceID := r.URL.Query().Get("spaceId")
+	if spaceID == "" || !baikalTerminalRE.MatchString(spaceID) {
+		return "", false
+	}
+	return spaceID, true
+}
+
+// handleBaikalTodoRead answers GET /api/baikal/todo?spaceId=&session=.
+func (s *Server) handleBaikalTodoRead(w http.ResponseWriter, r *http.Request) {
 	if s.validateRequest(w, r) == "" {
 		return
 	}
-	spaceID := r.URL.Query().Get("spaceId")
-	if spaceID == "" || !baikalTerminalRE.MatchString(spaceID) {
+	spaceID, ok := todoSpaceID(r)
+	if !ok {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid spaceId"})
 		return
 	}
+
+	unlock := s.todoLocks.lock(spaceID)
+	defer unlock()
 
 	file, err := s.readTodoFile(r, spaceID)
 	if err == errSpaceNotFound {
@@ -291,25 +312,10 @@ func (s *Server) handleBaikalTodo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	parser, err := s.todoParser()
-	if err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
-			"error": err.Error(),
-			"hint":  "rebuild suwu: the vendored lutez module is missing or unusable",
-		})
+	items, status, body := s.parseTodoFile(file)
+	if status != http.StatusOK {
+		writeJSON(w, status, body)
 		return
-	}
-	items, err := parser.Tasks(r.Context(), file.Bytes)
-	if err != nil {
-		// A parse failure must never look like "no tasks": the UI shows the
-		// error and refuses to overwrite a file it could not read.
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{
-			"error": "TODO.md could not be parsed: " + err.Error(),
-		})
-		return
-	}
-	if items == nil {
-		items = []todomd.Item{}
 	}
 	resp.Items = items
 
@@ -318,6 +324,266 @@ func (s *Server) handleBaikalTodo(w http.ResponseWriter, r *http.Request) {
 	h.Set("ETag", file.ETag)
 	h.Set("Cache-Control", "no-cache")
 	_ = json.NewEncoder(w).Encode(resp)
+}
+
+// parseTodoFile runs the vendored parser over a read file. A parse failure is
+// an error the UI must show: an empty board would invite a save that destroys a
+// file this build could not read.
+func (s *Server) parseTodoFile(file todoFile) ([]todomd.Item, int, map[string]string) {
+	parser, err := s.todoParser()
+	if err != nil {
+		return nil, http.StatusServiceUnavailable, map[string]string{
+			"error": err.Error(),
+			"hint":  "rebuild suwu: the vendored lutez module is missing or unusable",
+		}
+	}
+	items, err := parser.Tasks(context.Background(), file.Bytes)
+	if err != nil {
+		return nil, http.StatusUnprocessableEntity, map[string]string{
+			"error": "TODO.md could not be parsed: " + err.Error(),
+		}
+	}
+	if items == nil {
+		items = []todomd.Item{}
+	}
+	return items, http.StatusOK, nil
+}
+
+type todoWriteRequest struct {
+	SpaceID  string          `json:"spaceId"`
+	BaseETag string          `json:"baseEtag"`
+	Updates  []todomd.Update `json:"updates"`
+	Creates  []todomd.Create `json:"creates"`
+	Deletes  []string        `json:"deletes"`
+}
+
+// handleBaikalTodoWrite answers POST /api/baikal/todo: apply a debounced batch
+// of ticket changes, but only if the file is still the one the client read.
+func (s *Server) handleBaikalTodoWrite(w http.ResponseWriter, r *http.Request) {
+	if s.validateRequest(w, r) == "" {
+		return
+	}
+	var req todoWriteRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid body"})
+		return
+	}
+	if req.SpaceID == "" || !baikalTerminalRE.MatchString(req.SpaceID) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid spaceId"})
+		return
+	}
+	ops := todomd.Ops{Updates: req.Updates, Creates: req.Creates, Deletes: req.Deletes}
+	if ops.Empty() {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "no changes"})
+		return
+	}
+
+	dir, err := s.baikalSpaceDir(r, req.SpaceID)
+	if err == errSpaceNotFound {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
+	if dir == "" {
+		writeJSON(w, http.StatusNotFound, map[string]string{
+			"error": "space has no directory",
+		})
+		return
+	}
+
+	unlock := s.todoLocks.lock(req.SpaceID)
+	defer unlock()
+
+	res := s.applyTodoBatch(dir, req.BaseETag, ops)
+	if res.status != http.StatusOK {
+		if res.status == http.StatusConflict {
+			// Hand back the current board so the UI can show what changed
+			// instead of only saying that something did.
+			writeJSON(w, res.status, map[string]any{
+				"error":    res.message,
+				"conflict": true,
+				"etag":     res.file.ETag,
+				"items":    res.items,
+				"path":     res.file.Path,
+			})
+			return
+		}
+		writeJSON(w, res.status, map[string]string{"error": res.message})
+		return
+	}
+	body := map[string]any{
+		"exists":  true,
+		"spaceId": req.SpaceID,
+		"path":    res.file.Path,
+		"etag":    res.file.ETag,
+		"items":   res.items,
+	}
+	// The ids this batch's tickets now carry, so a client that kept typing
+	// during the save can re-key what is still pending.
+	if len(res.remap) > 0 {
+		body["remap"] = res.remap
+	}
+	writeJSON(w, http.StatusOK, body)
+}
+
+// applyTodoBatch is the whole read-check-write cycle for one directory, split
+// out of the handler so it can be tested without a running herdr-core.
+//
+// It returns the file as it now is on disk, its items, the HTTP status to
+// answer with, and a message for the non-200 cases ("" when everything went
+// well). A conflict returns the file and items it found, which is exactly what
+// the client needs to reload.
+func (s *Server) applyTodoBatch(dir, baseETag string, ops todomd.Ops) todoWriteResult {
+	file, err := readTodoAt(dir)
+	if err != nil {
+		return todoWriteResult{
+			file: todoFile{Dir: dir}, status: http.StatusInternalServerError, message: err.Error(),
+		}
+	}
+	if !file.Exists {
+		return todoWriteResult{
+			file: file, status: http.StatusNotFound, message: "TODO.md does not exist in this space",
+		}
+	}
+	items, status, body := s.parseTodoFile(file)
+	if status != http.StatusOK {
+		return todoWriteResult{file: file, status: status, message: body["error"]}
+	}
+	// Optimistic concurrency: the batch was built against a version of the file
+	// that is gone. Merging here would be guessing at another editor's intent.
+	if !etagsEqual(baseETag, file.ETag) {
+		return todoWriteResult{
+			file: file, items: items, status: http.StatusConflict,
+			message: "TODO.md changed on disk",
+		}
+	}
+
+	updated, err := todomd.Apply(file.Bytes, items, ops)
+	if err != nil {
+		return todoWriteResult{
+			file: file, items: items, status: http.StatusBadRequest, message: err.Error(),
+		}
+	}
+	// Defensive: never write a document this build cannot read back.
+	parser, err := s.todoParser()
+	if err != nil {
+		return todoWriteResult{
+			file: file, items: items, status: http.StatusServiceUnavailable, message: err.Error(),
+		}
+	}
+	if _, err := parser.Tasks(context.Background(), updated); err != nil {
+		return todoWriteResult{
+			file: file, items: items, status: http.StatusUnprocessableEntity,
+			message: "refusing to write TODO.md: " + err.Error(),
+		}
+	}
+
+	mode := os.FileMode(0o644)
+	if info, statErr := os.Stat(file.Path); statErr == nil {
+		mode = info.Mode().Perm()
+	}
+	if err := writeAtomic(file.Path, updated, mode); err != nil {
+		return todoWriteResult{
+			file: file, items: items, status: http.StatusInternalServerError, message: err.Error(),
+		}
+	}
+
+	written, err := readTodoAt(dir)
+	if err != nil {
+		return todoWriteResult{
+			file: file, items: items, status: http.StatusInternalServerError, message: err.Error(),
+		}
+	}
+	newItems, status, body := s.parseTodoFile(written)
+	if status != http.StatusOK {
+		return todoWriteResult{
+			file: written, status: status, message: body["error"],
+		}
+	}
+	return todoWriteResult{
+		file:   written,
+		items:  newItems,
+		remap:  todomd.RemapIDs(items, newItems, ops.Deletes),
+		status: http.StatusOK,
+	}
+}
+
+// todoWriteResult is one write cycle's answer: the file as it now is, the
+// board it holds, the id remap the client needs to keep typing, and the HTTP
+// status/message for everything that went wrong.
+type todoWriteResult struct {
+	file    todoFile
+	items   []todomd.Item
+	remap   map[string]string
+	status  int
+	message string
+}
+
+// writeAtomic replaces path with data, preserving the file's mode. A crash
+// leaves the old file: the temp file is written and synced first, and only a
+// successful rename publishes it.
+func writeAtomic(path string, data []byte, mode os.FileMode) error {
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*")
+	if err != nil {
+		return fmt.Errorf("create temp file: %w", err)
+	}
+	tmpName := tmp.Name()
+	defer func() {
+		// A successful rename makes this a no-op; on any failure it is what
+		// keeps the directory clean.
+		_ = os.Remove(tmpName)
+	}()
+	if err := tmp.Chmod(mode); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("chmod temp file: %w", err)
+	}
+	if _, err := tmp.Write(data); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("write temp file: %w", err)
+	}
+	if err := tmp.Sync(); err != nil {
+		_ = tmp.Close()
+		return fmt.Errorf("sync temp file: %w", err)
+	}
+	if err := tmp.Close(); err != nil {
+		return fmt.Errorf("close temp file: %w", err)
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return fmt.Errorf("replace %s: %w", filepath.Base(path), err)
+	}
+	return nil
+}
+
+// todoWriteLocks serialises read-parse-write per space, so two saves (or a save
+// and a poll) cannot interleave on the same file. Different spaces run in
+// parallel; they are different files.
+type todoWriteLocks struct {
+	mu    sync.Mutex
+	locks map[string]*sync.Mutex
+}
+
+func newTodoWriteLocks() *todoWriteLocks {
+	return &todoWriteLocks{locks: map[string]*sync.Mutex{}}
+}
+
+// lock returns the unlock function for the space's mutex.
+func (l *todoWriteLocks) lock(spaceID string) func() {
+	l.mu.Lock()
+	if l.locks == nil {
+		l.locks = map[string]*sync.Mutex{}
+	}
+	mu, ok := l.locks[spaceID]
+	if !ok {
+		mu = &sync.Mutex{}
+		l.locks[spaceID] = mu
+	}
+	l.mu.Unlock()
+	mu.Lock()
+	return mu.Unlock
 }
 
 // etagsEqual compares two etags, ignoring a weak validator prefix and any

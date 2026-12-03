@@ -19,6 +19,12 @@ import {
   statusLabelKey,
   statusTone,
   ticketNumber,
+  EMPTY_DRAFT,
+  emptyDraft,
+  isEmptyDraft,
+  mergeDraft,
+  rekey,
+  subtract,
 } from '../src/lib/baikalTodo.ts';
 
 const item = (over = {}) => ({
@@ -167,3 +173,111 @@ assert.equal(readTodoHeight('320'), 320);
 assert.equal(readTodoHeight('320.6'), 321);
 
 console.log('check-baikal-todo: ok');
+
+// ── the save queue's pure half ───────────────────────────────────────────────
+// Draft -> merge -> confirm -> re-key is the whole optimistic cycle; it lives in
+// the model so a fast typist's data cannot be lost by a refactor nobody tests.
+
+const draft = (over = {}) => ({
+  updates: new Map(),
+  creates: [],
+  deletes: new Set(),
+  ...over,
+});
+
+const base = [
+  item({ id: 'a', ordinal: 1, text: 'alpha', status: 'open' }),
+  item({ id: 'b', ordinal: 2, text: 'beta', status: 'done' }),
+];
+
+// merge: server truth with the local draft laid over it.
+assert.deepEqual(
+  mergeDraft(base, draft()).map((i) => i.id),
+  ['a', 'b'],
+  'an empty draft is the identity',
+);
+assert.deepEqual(
+  mergeDraft(base, draft({ updates: new Map([['a', { status: 'blocked' }]]) })).map(
+    (i) => `${i.id}:${i.status}`,
+  ),
+  ['a:blocked', 'b:done'],
+  'a pending status flip is visible before the server answers',
+);
+assert.deepEqual(
+  mergeDraft(base, draft({ deletes: new Set(['a']) })).map((i) => i.id),
+  ['b'],
+  'a pending delete disappears immediately',
+);
+const withCreate = mergeDraft(
+  base,
+  draft({ creates: [{ tmpId: 'tmp-1', text: 'new', status: 'doing' }] }),
+);
+assert.equal(withCreate.length, 3, 'a pending create appears on the board');
+assert.equal(withCreate[2].id, 'tmp-1');
+assert.equal(withCreate[2].ordinal, 3, 'a create is numbered after the last ticket');
+assert.equal(withCreate[2].text, 'new');
+
+// subtract: only what the server confirmed is dropped; a second keystroke
+// during the write survives.
+const sent = draft({ updates: new Map([['a', { text: 'one' }]]) });
+const duringFlight = draft({
+  updates: new Map([
+    ['a', { text: 'one' }],
+    ['b', { status: 'open' }],
+  ]),
+});
+const left = subtract(duringFlight, sent);
+assert.deepEqual([...left.updates.keys()], ['b'], 'the confirmed edit is gone');
+assert.equal(left.updates.get('b').status, 'open', 'the newer edit is kept');
+
+const sentCreate = draft({ creates: [{ tmpId: 'tmp-1', text: 'new', status: 'doing' }] });
+const stillCreating = draft({
+  creates: [
+    { tmpId: 'tmp-1', text: 'new', status: 'doing' },
+    { tmpId: 'tmp-2', text: 'later', status: 'open' },
+  ],
+});
+assert.deepEqual(
+  subtract(stillCreating, sentCreate).creates.map((c) => c.tmpId),
+  ['tmp-2'],
+  'a confirmed create is dropped, a newer one is not',
+);
+
+// rekey: ids change when a ticket's bytes change, so surviving edits move.
+const after = [
+  item({ id: 'a2', ordinal: 1, text: 'alpha', status: 'open' }),
+  item({ id: 'b2', ordinal: 2, text: 'beta', status: 'done' }),
+];
+const rekeyed = rekey(
+  draft({
+    updates: new Map([
+      ['a', { text: 'typed' }],
+      ['b', { status: 'open' }],
+    ]),
+    deletes: new Set(['a']),
+  }),
+  { a: 'a2', b: 'b2' },
+  after,
+);
+assert.deepEqual([...rekeyed.updates.keys()], ['b2'], 'surviving edits move to the new id');
+assert.deepEqual([...rekeyed.deletes], ['a2'], 'a delete moves too');
+assert.equal(rekeyed.updates.get('b2').status, 'open');
+
+// An id the server no longer has (deleted by this very batch) is dropped rather
+// than resent against a file that no longer contains it.
+const gone = rekey(draft({ updates: new Map([['a', { text: 'x' }]]) }), {}, after);
+assert.deepEqual([...gone.updates.keys()], [], 'an unknown id is dropped, not guessed');
+
+// An edit for a temp id is never re-keyed: it is not on the server yet.
+const tempKept = rekey(
+  draft({ creates: [{ tmpId: 'tmp-9', text: 'x', status: 'open' }] }),
+  { a: 'a2' },
+  after,
+);
+assert.deepEqual(tempKept.creates.map((c) => c.tmpId), ['tmp-9'], 'pending creates survive');
+
+assert.equal(isEmptyDraft(emptyDraft()), true);
+assert.equal(isEmptyDraft(draft()), true);
+assert.equal(isEmptyDraft(base && draft({ updates: new Map([['a', {}]]) })), false);
+
+console.log('check-baikal-todo: save queue ok');

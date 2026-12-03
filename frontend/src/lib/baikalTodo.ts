@@ -176,3 +176,110 @@ export function readTodoHeight(raw: string | null): number {
   if (!Number.isFinite(value) || value <= 0) return TODO_HEIGHT_DEFAULT;
   return Math.round(value);
 }
+
+// the save queue's pure half: draft, merge, confirm, re-key
+
+/** Prefix for tickets that exist only in this browser until the server has
+ *  written them. Server ids never start with it. */
+export const TEMP_PREFIX = 'tmp-';
+
+/** What one ticket changed. A nil field is left alone by the server. */
+export interface TodoPatch {
+  status?: TodoStatus;
+  text?: string;
+}
+
+export interface PendingCreate {
+  tmpId: string;
+  text: string;
+  status: TodoStatus;
+}
+
+/** Edits that have not been written yet, for one space. */
+export interface TodoDraft {
+  updates: Map<string, TodoPatch>;
+  creates: PendingCreate[];
+  deletes: Set<string>;
+}
+
+/** A stable empty draft: the default when a space has no pending edits. */
+export const EMPTY_DRAFT: TodoDraft = { updates: new Map(), creates: [], deletes: new Set() };
+
+export function emptyDraft(): TodoDraft {
+  return { updates: new Map(), creates: [], deletes: new Set() };
+}
+
+export function isEmptyDraft(draft: TodoDraft): boolean {
+  return draft.updates.size === 0 && draft.creates.length === 0 && draft.deletes.size === 0;
+}
+
+function samePatch(a: TodoPatch, b: TodoPatch): boolean {
+  return a.status === b.status && a.text === b.text;
+}
+
+/** Server truth with the local draft laid over it: what the board shows. */
+export function mergeDraft(items: readonly TodoItem[], draft: TodoDraft): TodoItem[] {
+  const out: TodoItem[] = [];
+  for (const item of items) {
+    if (draft.deletes.has(item.id)) continue;
+    const patch = draft.updates.get(item.id);
+    out.push(patch ? { ...item, ...patch } : item);
+  }
+  let next = out.reduce((max, item) => Math.max(max, item.ordinal), 0);
+  for (const create of draft.creates) {
+    next += 1;
+    out.push({
+      id: create.tmpId,
+      ordinal: next,
+      line: 0,
+      status: create.status,
+      text: create.text,
+    });
+  }
+  return out;
+}
+
+/** Drop the entries a completed save has just confirmed. */
+export function subtract(current: TodoDraft, sent: TodoDraft): TodoDraft {
+  const updates = new Map<string, TodoPatch>();
+  for (const [id, patch] of current.updates) {
+    const confirmed = sent.updates.get(id);
+    if (confirmed && samePatch(confirmed, patch)) continue;
+    updates.set(id, patch);
+  }
+  const creates = current.creates.filter(
+    (create) =>
+      !sent.creates.some(
+        (other) =>
+          other.tmpId === create.tmpId &&
+          other.text === create.text &&
+          other.status === create.status,
+      ),
+  );
+  const deletes = new Set([...current.deletes].filter((id) => !sent.deletes.has(id)));
+  return { updates, creates, deletes };
+}
+
+/** Move surviving edits onto the ids the file now has. */
+export function rekey(
+  draft: TodoDraft,
+  remap: Record<string, string>,
+  items: readonly TodoItem[],
+): TodoDraft {
+  const present = new Set(items.map((item) => item.id));
+  const updates = new Map<string, TodoPatch>();
+  for (const [id, patch] of draft.updates) {
+    // Deleting wins over an edit of the same ticket: the delete is what the
+    // last click meant, and the ticket is gone from the file either way.
+    if (draft.deletes.has(id)) continue;
+    const next = remap[id] ?? id;
+    if (present.has(next)) updates.set(next, patch);
+  }
+  const deletes = new Set<string>();
+  for (const id of draft.deletes) {
+    const next = remap[id] ?? id;
+    // A deleted id has no mapping and no new item: the delete already landed.
+    if (present.has(next)) deletes.add(next);
+  }
+  return { updates, creates: draft.creates, deletes };
+}

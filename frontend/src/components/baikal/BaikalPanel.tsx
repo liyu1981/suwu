@@ -35,7 +35,7 @@ import { cn } from '@/lib/utils';
 import { SpaceList } from './SpaceList';
 import { TodoDrawer } from './TodoDrawer';
 import { TabBar } from './TabBar';
-import { BaikalTerm } from './BaikalTerm';
+import { BaikalTerm, type BaikalTermHandle } from './BaikalTerm';
 import { PeekDialog } from './TerminalMenu';
 import { paneIdFromLocation } from '../../lib/pane';
 
@@ -105,6 +105,9 @@ function BaikalWorkspace() {
    *  focus back: the click landed on a button, and typing should reach the shell
    *  — including when the tab was already the active one. */
   const [focusTick, setFocusTick] = useState(0);
+  /** The attached terminal the TODO drawer's send action writes to. */
+  const termRef = useRef<BaikalTermHandle>(null);
+  const [readyTerminal, setReadyTerminal] = useState<string | null>(null);
   /** The space whose TODO.md board is open, or null when the drawer is closed. */
   const [todoSpaceId, setTodoSpaceId] = useState<string | null>(null);
 
@@ -133,6 +136,17 @@ function BaikalWorkspace() {
     todoSpaceId && todoSpaceId === activeSpaceId
       ? (orderedSpaces.find((space) => space.id === todoSpaceId) ?? null)
       : null;
+  // Sending needs a live, writable terminal: no tab, an observer tab, or a
+  // socket that is still connecting all disable the action, each with its own
+  // reason so the menu can say which.
+  const canSend = !!activeTab && !activeTab.observe && readyTerminal === activeTab.terminal;
+  const sendDisabledReason = !activeTab
+    ? t('baikal.todo.noTerminal')
+    : activeTab.observe
+      ? t('baikal.todo.readOnlyTerminal')
+      : readyTerminal !== activeTab.terminal
+        ? t('baikal.todo.terminalNotReady')
+        : null;
 
   // Restore once, as soon as the WM has answered — an answer of `null` means
   // "nothing saved", which is not the same as "not answered yet" and must still
@@ -522,7 +536,16 @@ function BaikalWorkspace() {
         )}
 
         <main className="flex min-w-0 flex-1 flex-col">
-          {todoSpace && <TodoDrawer space={todoSpace} session={session} onClose={closeTodo} />}
+          {todoSpace && (
+            <TodoDrawer
+              space={todoSpace}
+              session={session}
+              onClose={closeTodo}
+              onSendToTerminal={(value, withEnter) => termRef.current?.sendText(value, withEnter)}
+              canSend={canSend}
+              sendDisabledReason={sendDisabledReason}
+            />
+          )}
           <TabBar
             tabs={active.tabs}
             activeId={active.activeId}
@@ -547,6 +570,8 @@ function BaikalWorkspace() {
             {activeTab && (
               <div key={activeTab.id} className="absolute inset-0 p-1.5">
                 <BaikalTerm
+                  ref={termRef}
+                  onSendReady={setReadyTerminal}
                   terminal={activeTab.terminal}
                   session={session}
                   observe={activeTab.observe}

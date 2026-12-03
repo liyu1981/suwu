@@ -118,6 +118,8 @@ type Server struct {
 	baikal *baikalCores
 	// todoStats caches the hasTodo stat behind the space list's todo icon.
 	todoStats *todoStatCache
+	// todoLocks serialises TODO.md read-parse-write per space.
+	todoLocks *todoWriteLocks
 	// todoParserMu guards the lazily compiled lutez parser and its first-error.
 	todoParserMu   sync.Mutex
 	todoParserInst *todomd.Parser
@@ -177,6 +179,7 @@ func New(cfg *auth.Config, assetsFS fs.FS, sessions *session.Manager, nl *notify
 		cfg:         cfg,
 		baikal:      newBaikalCores(),
 		todoStats:   newTodoStatCache(),
+		todoLocks:   newTodoWriteLocks(),
 		assets:      assetsFS,
 		sessions:    sessions,
 		notify:      nl,

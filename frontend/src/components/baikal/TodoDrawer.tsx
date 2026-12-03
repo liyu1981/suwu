@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
 import { CloseIcon, TodoListIcon } from '../icons';
 import { TodoBoard } from './TodoBoard';
+import { TodoSendDialog } from './TodoSendDialog';
 import { useBaikalTodo } from './useBaikalTodo';
 import { useTodoHeight } from './useTodoHeight';
 import {
@@ -11,6 +12,7 @@ import {
   parseStatuses,
   serializeStatuses,
   TODO_STATUSES,
+  type TodoItem,
   type TodoStatus,
   type TodoViewMode,
 } from '../../lib/baikalTodo';
@@ -21,13 +23,18 @@ import type { BaikalSpace } from '../../lib/baikal';
  *
  * It sits above the tab bar, so opening it pushes the terminal down and xterm
  * refits — the same contract as the soft-input panel. The height is draggable
- * and remembered; the board inside is filtered and ordered by the pure model in
- * `lib/baikalTodo`, which keeps this file to state and layout.
+ * and remembered; the board is filtered and ordered by the pure model in
+ * `lib/baikalTodo`, and every edit goes through the debounced save queue in
+ * `useBaikalTodo`.
  */
 export interface TodoDrawerProps {
   space: BaikalSpace;
   session?: string;
   onClose: () => void;
+  /** Send a ticket's text to the active terminal (the attach socket). */
+  onSendToTerminal?: (text: string, withEnter: boolean) => void;
+  canSend?: boolean;
+  sendDisabledReason?: string | null;
 }
 
 /** Board configuration remembered per tile: which view, which status lanes. */
@@ -63,7 +70,14 @@ function writeView(mode: TodoViewMode, statuses: ReadonlySet<TodoStatus>): void 
   }
 }
 
-export function TodoDrawer({ space, session, onClose }: TodoDrawerProps) {
+export function TodoDrawer({
+  space,
+  session,
+  onClose,
+  onSendToTerminal,
+  canSend = false,
+  sendDisabledReason = null,
+}: TodoDrawerProps) {
   const { t } = useTranslation();
   const todo = useBaikalTodo(space.id, session);
   const { height, rootRef, handleProps, dragging } = useTodoHeight(t('baikal.todo.resize'));
@@ -72,6 +86,12 @@ export function TodoDrawer({ space, session, onClose }: TodoDrawerProps) {
   const [mode, setMode] = useState<TodoViewMode>(stored.mode);
   const [statuses, setStatuses] = useState<Set<TodoStatus>>(stored.statuses);
   const [text, setText] = useState('');
+  const [sendItem, setSendItem] = useState<TodoItem | null>(null);
+  /** Reload discards local edits, so it asks once before doing that. */
+  const [confirmReload, setConfirmReload] = useState(false);
+  const confirmTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => () => clearTimeout(confirmTimer.current), []);
 
   const updateView = useCallback((nextMode: TodoViewMode, nextStatuses: Set<TodoStatus>) => {
     writeView(nextMode, nextStatuses);
@@ -94,13 +114,33 @@ export function TodoDrawer({ space, session, onClose }: TodoDrawerProps) {
   }, [mode, statuses, updateView]);
 
   const filtered = useMemo(
-    () => orderTodos(filterTodos(todo.items, { text, statuses }), mode),
-    [todo.items, text, statuses, mode],
+    () => orderTodos(filterTodos(todo.visibleItems, { text, statuses }), mode),
+    [todo.visibleItems, text, statuses, mode],
   );
 
-  // The three distinct empties: no board, a board with no tasks, and a filter
-  // that matched nothing. Collapsing them into one message hides the one the
-  // user can actually act on.
+  // Leaving the board is a flush point for the save queue; the hook already
+  // flushes on unmount, this only closes the dialog state with it.
+  useEffect(() => () => setSendItem(null), []);
+
+  const doReload = useCallback(() => {
+    if (!confirmReload) {
+      setConfirmReload(true);
+      clearTimeout(confirmTimer.current);
+      confirmTimer.current = setTimeout(() => setConfirmReload(false), 3000);
+      return;
+    }
+    clearTimeout(confirmTimer.current);
+    setConfirmReload(false);
+    void todo.reload();
+  }, [confirmReload, todo]);
+
+  const send = useCallback((item: TodoItem) => {
+    setSendItem(item);
+  }, []);
+
+  // The four distinct empties: no board, a board with no tasks, a filter that
+  // matched nothing, and a read failure. Collapsing them into one message hides
+  // the one the user can actually act on.
   let body: ReactNode;
   if (todo.loading) {
     body = (
@@ -147,7 +187,14 @@ export function TodoDrawer({ space, session, onClose }: TodoDrawerProps) {
       <TodoBoard
         items={filtered}
         mode={mode}
-        emptyText={todo.items.length > 0 ? t('baikal.todo.noMatches') : t('baikal.todo.noTasks')}
+        emptyText={t('baikal.todo.noMatches')}
+        onEdit={todo.updateItem}
+        onCommit={todo.saveNow}
+        onCreate={(status) => todo.createItem('', status)}
+        onSend={send}
+        onDelete={todo.deleteItem}
+        canSend={canSend}
+        sendDisabledReason={sendDisabledReason}
       />
     );
   }
@@ -163,8 +210,9 @@ export function TodoDrawer({ space, session, onClose }: TodoDrawerProps) {
         <span className="max-w-40 truncate text-xs font-semibold text-white/80">{space.name}</span>
         <span className="text-[10px] text-white/35">{t('baikal.todo.title')}</span>
         <span className="text-[10px] tabular-nums text-white/30">
-          {t('baikal.todo.ticketCount', { count: todo.items.length })}
+          {t('baikal.todo.ticketCount', { count: todo.visibleItems.length })}
         </span>
+        <SaveIndicator save={todo.save} error={todo.saveError} onRetry={todo.retrySave} />
         <span className="min-w-0 flex-1" />
 
         <input
@@ -212,6 +260,16 @@ export function TodoDrawer({ space, session, onClose }: TodoDrawerProps) {
 
         <button
           type="button"
+          onClick={() => todo.createItem('', 'open')}
+          aria-label={t('baikal.todo.newTicket')}
+          title={t('baikal.todo.newTicketHint')}
+          className="grid h-7 w-7 shrink-0 place-items-center rounded-[6px] border border-white/10 bg-white/[0.04] text-sm leading-none text-white/60 transition hover:bg-white/[0.08] hover:text-white"
+        >
+          +
+        </button>
+
+        <button
+          type="button"
           onClick={onClose}
           aria-label={t('baikal.todo.close')}
           title={t('baikal.todo.close')}
@@ -220,6 +278,19 @@ export function TodoDrawer({ space, session, onClose }: TodoDrawerProps) {
           <CloseIcon className="h-3.5 w-3.5" />
         </button>
       </header>
+
+      {todo.conflict && (
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-2 py-1 text-[11px] text-amber-200">
+          <span className="min-w-0 flex-1">{t('baikal.todo.conflict')}</span>
+          <button
+            type="button"
+            onClick={doReload}
+            className="shrink-0 rounded-[4px] border border-amber-400/40 px-2 py-0.5 text-[11px] font-medium transition hover:bg-amber-400/20"
+          >
+            {confirmReload ? t('baikal.todo.reloadConfirm') : t('baikal.todo.reload')}
+          </button>
+        </div>
+      )}
 
       <div className="flex min-h-0 flex-1 flex-col">{body}</div>
 
@@ -237,6 +308,59 @@ export function TodoDrawer({ space, session, onClose }: TodoDrawerProps) {
           )}
         />
       </div>
+
+      <TodoSendDialog
+        open={sendItem !== null}
+        onOpenChange={(open) => {
+          if (!open) setSendItem(null);
+        }}
+        text={sendItem?.text ?? ''}
+        target={`${space.name} · ${sendItem ? ticketLabel(sendItem) : ''}`}
+        onSend={(value, withEnter) => onSendToTerminal?.(value, withEnter)}
+      />
     </div>
   );
+}
+
+function ticketLabel(item: TodoItem): string {
+  return `#${String(item.ordinal).padStart(2, '0')}`;
+}
+
+/** "Saving…" / "Saved" / the write error with a Retry — never silent. */
+function SaveIndicator({
+  save,
+  error,
+  onRetry,
+}: {
+  save: ReturnType<typeof useBaikalTodo>['save'];
+  error: string | null;
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation();
+
+  if (save === 'error') {
+    return (
+      <span className="flex shrink-0 items-center gap-1 text-[10px] text-red-300">
+        <span className="max-w-40 truncate" title={error ?? undefined}>
+          {error ?? t('baikal.todo.saveFailed')}
+        </span>
+        <button
+          type="button"
+          onClick={onRetry}
+          className="rounded-[3px] border border-red-400/40 px-1 py-px transition hover:bg-red-400/20"
+        >
+          {t('baikal.todo.retry')}
+        </button>
+      </span>
+    );
+  }
+  if (save === 'saving') {
+    return <span className="shrink-0 text-[10px] text-white/40">{t('baikal.todo.saving')}</span>;
+  }
+  if (save === 'saved') {
+    return (
+      <span className="shrink-0 text-[10px] text-emerald-300/70">{t('baikal.todo.saved')}</span>
+    );
+  }
+  return null;
 }

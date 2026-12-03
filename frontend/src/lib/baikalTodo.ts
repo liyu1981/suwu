@@ -20,7 +20,7 @@ export interface TodoItem {
   text: string;
 }
 
-/** The five statuses, in board order: lanes run Open → Done. */
+/** The five statuses, in display order: Open → Done. */
 export type TodoStatus = 'open' | 'doing' | 'blocked' | 'review' | 'done';
 
 export const TODO_STATUSES: readonly TodoStatus[] = ['open', 'doing', 'blocked', 'review', 'done'];
@@ -43,31 +43,26 @@ export function statusLabelKey(status: TodoStatus): string {
  * than inventing colours: amber = in progress, orange = blocked, sky = review,
  * green = done, muted = open.
  */
-export const TODO_STATUS_TONE: Record<TodoStatus, { dot: string; chip: string; lane: string }> = {
+export const TODO_STATUS_TONE: Record<TodoStatus, { dot: string; chip: string }> = {
   open: {
     dot: 'bg-white/30',
     chip: 'border-white/15 bg-white/[0.06] text-white/60',
-    lane: 'border-white/10',
   },
   doing: {
     dot: 'bg-amber-400',
     chip: 'border-amber-400/30 bg-amber-400/10 text-amber-200',
-    lane: 'border-amber-400/25',
   },
   blocked: {
     dot: 'bg-orange-400',
     chip: 'border-orange-400/30 bg-orange-400/10 text-orange-200',
-    lane: 'border-orange-400/25',
   },
   review: {
     dot: 'bg-sky-400',
     chip: 'border-sky-400/30 bg-sky-400/10 text-sky-200',
-    lane: 'border-sky-400/25',
   },
   done: {
     dot: 'bg-green-500',
     chip: 'border-green-500/30 bg-green-500/10 text-green-200',
-    lane: 'border-green-500/25',
   },
 };
 
@@ -128,20 +123,6 @@ export function orderTodos(items: readonly TodoItem[], mode: TodoViewMode): Todo
   if (mode === 'file') return list;
   const rank = new Map(TODO_STATUSES.map((status, index) => [status, index]));
   return list.sort((a, b) => (rank.get(a.status) ?? 0) - (rank.get(b.status) ?? 0));
-}
-
-/** Group items by status in board order, skipping statuses with no tickets. */
-export function groupByStatus(
-  items: readonly TodoItem[],
-): { status: TodoStatus; items: TodoItem[] }[] {
-  const buckets = new Map<TodoStatus, TodoItem[]>(TODO_STATUSES.map((s) => [s, []]));
-  for (const item of items) {
-    const bucket = buckets.get(item.status);
-    if (bucket) bucket.push(item);
-  }
-  return TODO_STATUSES.map((status) => ({ status, items: buckets.get(status) ?? [] })).filter(
-    (lane) => lane.items.length > 0,
-  );
 }
 
 /** The status filter as a plain array, for localStorage round-trips. */

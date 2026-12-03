@@ -6,9 +6,9 @@ decoration, `frontend/src/components/baikal/`), a new `pkg/todomd` parser
 package, and a vendored `lutez` WASM release.
 
 Reference visual: `/home/yli/.suwu/dropbox/image_5.png`. The useful idea is
-structural: a rail of **numbered tickets**, each with a title/body and a status
-chip, plus one emphasised **pass** lane for finished work. The TODO drawer borrows
-that structure — not the cream paper, dark-red panel, or kitchen vocabulary. Its
+structural: a row of **numbered tickets**, each with a title/body and a status
+chip. The TODO drawer borrows that structure — not the cream paper, dark-red
+panel, or kitchen vocabulary. Its
 materials, typography, colours, and spacing come from the existing Suwu tile
 design system, so it reads as another Baikal view, not a themed sub-app.
 
@@ -23,11 +23,11 @@ terminal's `cwd` (`space.identityCwd`). If that directory contains `TODO.md`:
   badge);
 - clicking the icon selects the space and opens a **TODO strip at the top of
   the right panel**, above the terminal pills (tab) bar;
-- the drawer shows only the markdown **task list items** in `TODO.md`, as tickets
-  on a status board. Prose, headings, code blocks, tables, and ordinary list
+- the drawer shows only the markdown **task list items** in `TODO.md`, as a
+  single row of tickets. Prose, headings, code blocks, tables, and ordinary list
   items are not tickets;
 - each ticket's status and text are editable in place;
-- the user can filter the board, switch its display order, create new tickets,
+- the user can filter the list, switch its display order, create new tickets,
   and delete tickets;
 - any ticket can be **sent to the active terminal**: a dialog previews and lets
   the user edit the text, then sends it with or without a trailing Enter;
@@ -119,7 +119,7 @@ The drawer shows four tickets, not the code-fence line.
 `hasTodo` is part of the snapshot (see §4.1), so the icon appears without
 opening every space. It is only a boolean; the count arrives with the drawer.
 
-### 3.2 The drawer
+### 3.2 The drawer (one row of tickets)
 
 Placement: inside `main`, **the first row, above the terminal pills (tab) bar**.
 Opening it pushes the tab bar and the terminal down; it is a flex sibling, not an
@@ -132,10 +132,10 @@ remembered per tile in `localStorage` (`suwu.baikal.todo-height`).
 ```
 ┌ Baikal ──────────────────────────────────── space: suwu-dev ─────────────┐
 │  TODO.md  ·  7 tickets  [filter…] [Open][Doing][Blocked][Review][Done] × │
-│  ┌ OPEN ────────┐ ┌ DOING ────────┐ ┌ BLOCKED ─────┐ ┌ DONE ───────────┐ │
-│  │ #05 Write …  │ │ #02 Fix …     │ │ #07 Waiting… │ │ #01 Tag v0.2.0  │ │
-│  │ [OPEN]       │ │ [DOING]       │ │ [BLOCKED]    │ │ [DONE]          │ │
-│  └──────────────┘ └───────────────┘ └──────────────┘ └─────────────────┘ │
+│  ┌ #05 ─────┐ ┌ #02 ─────┐ ┌ #07 ─────┐ ┌ #01 ─────┐ ┌ #03 ─────┐      │
+│  │ Write …  │ │ Fix …    │ │ Waiting… │ │ Tag v0.2 │ │ Rename … │  →     │
+│  │ [OPEN]   │ │ [DOING]  │ │[BLOCKED] │ │ [DONE]   │ │[REVIEW]  │ scroll │
+│  └──────────┘ └──────────┘ └──────────┘ └──────────┘ └──────────┘      │
 ├──────────────────────────── drag to resize ──────────────────────────────┤
 │ [ suwu-dev zsh ] [ suwu-dev claude ] [ + ]                               │
 ├──────────────────────────────────────────────────────────────────────────┤
@@ -146,20 +146,19 @@ remembered per tile in `localStorage` (`suwu.baikal.todo-height`).
 - **Header**: checklist mark, `space.name`, `TODO.md`, ticket count, filter
   input, status filter chips, a view-order toggle, and a close `×` anchored at
   the right edge.
-- **Board**: one lane per visible status, in status order. Lanes scroll
-  horizontally; each lane scrolls vertically. The **Done** lane carries the
-  “pass” emphasis — a stronger shared surface/ring, not a second palette — so
-  finished work reads as a distinct rail. There is no Cancelled lane.
+- **List**: one row of cards, left to right, in the selected order. Cards never
+  wrap into columns; a list longer than the strip scrolls sideways under a thin
+  scrollbar. A status is a chip on the card, never a column header — there are no
+  lanes, so nothing groups or reorders tickets by status behind the user's back.
 - **Ticket**: a card built from the existing tile surface (`bg-white/[0.04]`,
   subtle border, `rounded-[6px]`), with a mono ticket ordinal (`#05`), editable
   text, a semantic status chip in the footer, and a small `⋯` menu. Hover lifts
   the card slightly; keyboard focus is visible. No drag.
 - **Essence, not costume**: numbered tickets, a header rail, title/body/footer
-  cards, status chips, and a distinct completed lane. No cream paper, no dark-red
-  panel, no kitchen copy; material and type rules stay those of the rest of the
-  tile.
-- **Create**: a `+ ticket` button in the header and in each lane; it appends a
-  `- [ ] ` item to the file and shows the card in Open.
+  cards and status chips. No cream paper, no dark-red panel, no kitchen copy;
+  material and type rules stay those of the rest of the tile.
+- **Create**: a `+ ticket` button in the header; it appends a `- [ ] ` item to
+  the file and shows the new card at the end of the row.
 - **Edit**: click text to edit inline (`textarea`, autosize); Enter/blur saves,
   Esc cancels. Click the status chip to choose a status.
 - **Delete**: the card `⋯` menu has Delete, with confirmation. It removes the
@@ -168,20 +167,19 @@ remembered per tile in `localStorage` (`suwu.baikal.todo-height`).
 - **Filter**: case-insensitive substring over ticket text; status chips toggle
   visibility; persisted per tile in localStorage.
 - **View order**: a toggle switches between:
-  - **Status board** (default): lanes Open → Doing → Blocked → Review → Done;
-    tickets inside a lane keep their file order;
-  - **File order**: one list in exactly the order the tasks appear in
-    `TODO.md`, with status chips beside each card.
+  - **Open first** (default): Open → Doing → Blocked → Review → Done, with file
+    order kept inside each status;
+  - **File order**: exactly the order the tasks appear in `TODO.md`.
 
-  Text/status filters apply to both views. This is display-only: neither view
-  writes a reorder back to the file.
+  Both are a flat row of cards; neither groups, and neither writes a reorder back
+  to the file. Text/status filters apply to both.
 - **Empty states**: no `TODO.md` → “No TODO.md in this space” with a hint and a
-  close; file exists but no tasks → “TODO.md has no task items” with a create
-  button; parser/file error → a readable error and **Retry**, never a blank
-  board.
+  close; file exists but no tasks → “TODO.md has no task items”; parser/file
+  error → a readable error and **Retry**, never a blank list.
 - **Mobile**: the drawer occupies the full width of `main` (the terminal is
-  mostly hidden while it is open); lanes scroll horizontally. Close is the same
-  right-edge button. The floating sidebar still closes on selection as today.
+  mostly hidden while it is open); the row of cards scrolls horizontally. Close
+  is the same right-edge button. The floating sidebar still closes on selection
+  as today.
 - **Busy/conflict states**: a small “Saving…” / “Saved” indicator sits in the
   header. Saves use the debounce/coalescing contract in §4.5, so holding a key
   or flipping several statuses produces one request, not a stream of them. A
@@ -435,7 +433,7 @@ New files:
 
 ```
 frontend/src/components/baikal/TodoDrawer.tsx
-frontend/src/components/baikal/TodoBoard.tsx      // lanes, cards, filtering/view order
+frontend/src/components/baikal/TodoBoard.tsx      // the card row, editing, actions
 frontend/src/components/baikal/TodoSendDialog.tsx // edit + send with/without Enter
 frontend/src/components/baikal/useBaikalTodo.ts   // fetch/save/conflict
 frontend/src/components/baikal/useTodoHeight.ts   // 250px default, drag, persistence
@@ -444,11 +442,10 @@ frontend/src/lib/baikalTodo.ts                    // pure model, labels, view or
 
 **Pure model** (`lib/baikalTodo.ts`), testable under Node:
 
-- `TodoStatus`, `TODO_STATUSES` in board order (Open→Done);
-- `statusLabel(status)`, `nextStatus(status)`;
+- `TodoStatus`, `TODO_STATUSES` in display order (Open→Done);
+- `statusLabelKey(status)`, `statusTone(status)`;
 - `filterTodos(items, {text, statuses})`;
 - `orderTodos(items, mode: 'status' | 'file')`; view-only;
-- `groupByStatus(items)`;
 - `ticketNumber(ordinal)` → `#05`.
 
 Do not put React or fetch in the pure module; `check-baikal.mjs` (or a sibling
@@ -481,13 +478,12 @@ Do not put React or fetch in the pure module; `check-baikal.mjs` (or a sibling
   that callback plus the active tab's `observe` state; no parent-side socket
   access is added.
 
-**Card / lane styling** (design-system rules):
+**Card styling** (design-system rules):
 
 - Use the existing type scale (`text-sm` ticket text, `text-xs` labels,
   `text-[11px]` hints, `text-[10px]` ordinals/status chips).
 - Use the shared materials: the drawer/header rail uses `glass-control`; ticket
-  cards use the same translucent surface and border as other Baikal rows;
-  the Done lane gets emphasis from a stronger surface/ring, not a new colour.
+  cards use the same translucent surface and border as other Baikal rows.
   Status chips reuse semantic tone tokens (the Baikal status palette: amber for
   doing, orange/red for blocked, sky for review, green for done, muted for
   open) through one `TODO_STATUS_TONE` map in `lib/baikalTodo.ts`; never
@@ -519,8 +515,8 @@ baikal.todo.noTerminal       "Open a terminal tab first"
 baikal.todo.readOnlyTerminal "This tab is read-only"
 baikal.todo.terminalNotReady "The terminal is reconnecting"
 baikal.todo.status.*    labels for open/doing/blocked/review/done
-baikal.todo.viewStatus  "Status board"
-baikal.todo.viewFile    "File order"
+baikal.todo.viewByStatus "Open first"
+baikal.todo.viewToFile  "File order"
 ```
 
 ### 4.5 Save debounce and coalescing
@@ -610,8 +606,8 @@ Server (`pkg/server`):
 
 Frontend (`frontend/scripts/check-baikal.mjs` or new check):
 
-- status mapping and labels; filter by text/status; status board vs file-order
-  view; ordinal formatting; unknown marker fallback;
+- status mapping and labels; filter by text/status; open-first vs file-order
+  ordering; ordinal formatting; unknown marker fallback;
 - height clamp/reset helper: 250 px default, drag bounds, persisted value;
 - save-queue reducer: coalescing by id, max-wait, create+edit, edit during
   in-flight, flush on close, stop on conflict;
@@ -625,11 +621,11 @@ Manual checklist:
 1. `TODO.md` with prose + code fence → only task cards appear.
 2. Toggle every status; reload; file shows the expected markers; prose intact.
 3. Edit ticket text with bold/links; file keeps inline markdown and other lines.
-4. Create ticket in each lane; file appends once, correct marker. Delete a
+4. Create a ticket from the header; file appends once, correct marker. Delete a
    ticket with continuation/nested lines; only that item's lines disappear.
 5. Type repeatedly in one ticket then stop: exactly one POST/write occurs; the
    header shows Saving… then Saved. Same for flipping several statuses quickly.
-6. Switch between status board and file order; neither writes a reorder. Drag
+6. Switch between open-first and file order; neither writes a reorder. Drag
    the bottom divider from 250 px, reload, and confirm the height is restored;
    focus the divider, nudge with arrows, Enter resets to 250 px.
 7. Send a ticket to the active terminal: edit the dialog text; “without Enter”
@@ -641,7 +637,7 @@ Manual checklist:
 10. Collapsed rail badge opens the drawer; it sits above the tab bar, closing it
     restores the tab bar and terminal height, and the terminal refits (no clipped
     rows).
-11. Mobile shell: drawer full width, lanes scroll, close and sidebar overlay
+11. Mobile shell: drawer full width, the card row scrolls, close and sidebar overlay
     behave.
 
 ---
@@ -674,7 +670,7 @@ because the icon only appears once `hasTodo` is in the snapshot.
    an unknown marker → shown as Open).
 2. **Deletion is in scope.** The card menu deletes the whole task item (first
    line + continuation/nested lines) after confirmation. Drag-reorder is out;
-   the view can be switched between the status board and file order, and neither
+   the view can be switched between open-first and file order, and neither
    writes a reorder.
 3. **Drawer height** starts at **250 px** and is draggable (160 px minimum, 70 %
    maximum), remembered per tile; keyboard arrows nudge it and Enter resets it.

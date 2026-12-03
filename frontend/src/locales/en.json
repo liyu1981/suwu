@@ -932,7 +932,7 @@
       "ticketCount": "{{count}} tickets",
       "filter": "Filter tickets",
       "viewToFile": "File order",
-      "viewToBoard": "Board",
+      "viewByStatus": "Open first",
       "loading": "Loading TODO.md\u2026",
       "failed": "TODO.md could not be loaded",
       "retry": "Retry",

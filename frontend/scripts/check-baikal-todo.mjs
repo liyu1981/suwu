@@ -10,7 +10,6 @@ import {
   TODO_STATUSES,
   clampTodoHeight,
   filterTodos,
-  groupByStatus,
   orderTodos,
   parseStatuses,
   readTodoHeight,
@@ -136,18 +135,8 @@ assert.deepEqual(
   'ordering an empty board is not an error',
 );
 
-// ── grouping ─────────────────────────────────────────────────────────────────
-const lanes = groupByStatus(shuffled);
-assert.deepEqual(
-  lanes.map((lane) => lane.status),
-  ['open', 'doing', 'done'],
-  'lanes run in board order and skip statuses with no tickets',
-);
-assert.deepEqual(
-  lanes.map((lane) => lane.items.map((i) => i.id)),
-  [['open1', 'open2'], ['doing1'], ['done1']],
-);
-assert.deepEqual(groupByStatus([]), [], 'an empty board has no lanes');
+// The list is never grouped: a status is a chip on the card, not a column, so
+// the only thing that decides where a ticket sits is the order above.
 
 // ── stored board configuration ───────────────────────────────────────────────
 assert.deepEqual(serializeStatuses(new Set(['done', 'open'])), ['open', 'done']);

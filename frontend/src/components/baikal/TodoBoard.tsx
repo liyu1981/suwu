@@ -4,34 +4,32 @@ import { cn } from '@/lib/utils';
 import { SendIcon, TrashIcon } from '../icons';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import {
-  groupByStatus,
   statusLabelKey,
   statusTone,
   ticketNumber,
   TODO_STATUSES,
   type TodoItem,
   type TodoStatus,
-  type TodoViewMode,
 } from '../../lib/baikalTodo';
 import type { TodoPatch } from '../../lib/baikalTodo';
 
 /**
- * The ticket board: lanes in status order, or one list in file order.
+ * The ticket list: one card after another in a single row, left to right — no
+ * lanes, no columns and no grouping by status.
  *
- * Everything the drawer passes in is already filtered and ordered — this
- * component draws it and, when edits are wired up, collects them. Without the
- * optional callbacks it renders read-only, which is what the first shippable
- * slice of the drawer needs.
+ * Statuses are not columns, they are a property of each ticket, so the chip on
+ * the card says what a lane header used to. A list longer than the strip scrolls
+ * sideways instead of stacking. Everything the drawer passes in is already
+ * filtered and ordered, so the order toggle (open first, or file order) is the
+ * only thing that decides where a ticket sits.
  */
 export interface TodoBoardProps {
   items: readonly TodoItem[];
-  mode: TodoViewMode;
   /** Shown when the filtered list is empty (a filter that matched nothing). */
   emptyText: string;
   onEdit?: (id: string, patch: TodoPatch) => void;
   /** Flush immediately: Enter/blur in the inline editor. */
   onCommit?: () => void;
-  onCreate?: (status: TodoStatus) => void;
   onSend?: (item: TodoItem) => void;
   onDelete?: (id: string) => void;
   /** False when no terminal can accept the bytes; the menu says why. */
@@ -41,11 +39,9 @@ export interface TodoBoardProps {
 
 export function TodoBoard({
   items,
-  mode,
   emptyText,
   onEdit,
   onCommit,
-  onCreate,
   onSend,
   onDelete,
   canSend = false,
@@ -59,28 +55,22 @@ export function TodoBoard({
     );
   }
 
-  const shared = { onEdit, onCommit, onSend, onDelete, canSend, sendDisabledReason };
-
-  if (mode === 'file') {
-    return (
-      <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin px-2 py-2">
-        <ul className="flex flex-col gap-1">
-          {items.map((item) => (
-            <li key={item.id}>
-              <TodoCard item={item} {...shared} />
-            </li>
-          ))}
-        </ul>
-      </div>
-    );
-  }
-
-  const lanes = groupByStatus(items);
+  // One row, left to right: cards never wrap, and a list longer than the strip
+  // scrolls sideways under a thin scrollbar rather than stacking into columns.
   return (
-    <div className="min-h-0 flex-1 overflow-x-auto overflow-y-hidden scrollbar-thin">
-      <div className="flex h-full min-h-0 gap-2 px-2 py-2">
-        {lanes.map(({ status, items: laneItems }) => (
-          <Lane key={status} status={status} items={laneItems} onCreate={onCreate} {...shared} />
+    <div className="min-h-0 flex-1 overflow-auto scrollbar-thin px-2 py-2">
+      <div className="flex items-start gap-2">
+        {items.map((item) => (
+          <TodoCard
+            key={item.id}
+            item={item}
+            onEdit={onEdit}
+            onCommit={onCommit}
+            onSend={onSend}
+            onDelete={onDelete}
+            canSend={canSend}
+            sendDisabledReason={sendDisabledReason}
+          />
         ))}
       </div>
     </div>
@@ -96,62 +86,6 @@ interface CardHandlers {
   sendDisabledReason: string | null;
 }
 
-function Lane({
-  status,
-  items,
-  onCreate,
-  ...handlers
-}: {
-  status: TodoStatus;
-  items: TodoItem[];
-  onCreate?: (status: TodoStatus) => void;
-} & CardHandlers) {
-  const { t } = useTranslation();
-  const tone = statusTone(status);
-  // The Done lane is the board's "pass": same material, stronger ring, so
-  // finished work reads as a distinct rail without a second palette.
-  const emphasised = status === 'done';
-
-  return (
-    <section
-      aria-label={t(statusLabelKey(status))}
-      className={cn(
-        'flex w-56 shrink-0 flex-col rounded-[6px] border bg-white/[0.02]',
-        tone.lane,
-        emphasised && 'ring-1 ring-white/15',
-      )}
-    >
-      <header className="flex h-7 shrink-0 items-center gap-1.5 border-b border-white/[0.06] px-2">
-        <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', tone.dot)} />
-        <span className="min-w-0 flex-1 truncate text-[10px] font-semibold uppercase tracking-wider text-white/55">
-          {t(statusLabelKey(status))}
-        </span>
-        <span className="shrink-0 text-[10px] tabular-nums text-white/30">{items.length}</span>
-        {onCreate && (
-          <button
-            type="button"
-            onClick={() => onCreate(status)}
-            aria-label={t('baikal.todo.newTicket')}
-            title={t('baikal.todo.newTicketHint')}
-            className="grid h-5 w-5 shrink-0 place-items-center rounded text-white/40 transition hover:bg-white/10 hover:text-white"
-          >
-            +
-          </button>
-        )}
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto scrollbar-thin px-1.5 py-1.5">
-        <ul className="flex flex-col gap-1.5">
-          {items.map((item) => (
-            <li key={item.id}>
-              <TodoCard item={item} {...handlers} />
-            </li>
-          ))}
-        </ul>
-      </div>
-    </section>
-  );
-}
-
 /** One ticket: number, editable text, status chip, and its actions. */
 export function TodoCard({ item, ...handlers }: { item: TodoItem } & CardHandlers) {
   const { t } = useTranslation();
@@ -161,7 +95,7 @@ export function TodoCard({ item, ...handlers }: { item: TodoItem } & CardHandler
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // A freshly created ticket opens straight into its editor: an empty card
-  // sitting on the board with no way to fill it in would be a dead end.
+  // sitting on the list with no way to fill it in would be a dead end.
   useEffect(() => {
     if (isTemp) setEditing(true);
   }, [isTemp, item.id]);
@@ -184,7 +118,7 @@ export function TodoCard({ item, ...handlers }: { item: TodoItem } & CardHandler
   }, [handlers, isTemp, item.id, item.text]);
 
   return (
-    <article className="group flex flex-col gap-1 rounded-[6px] border border-white/10 bg-white/[0.04] px-2 py-1.5 transition hover:bg-white/[0.07]">
+    <article className="group flex w-56 shrink-0 flex-col gap-1 rounded-[6px] border border-white/10 bg-white/[0.04] px-2 py-1.5 transition hover:bg-white/[0.07]">
       <div className="flex items-center gap-1.5">
         <span className="shrink-0 font-mono text-[10px] tabular-nums text-white/35">
           {ticketNumber(item.ordinal)}

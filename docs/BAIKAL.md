@@ -118,9 +118,11 @@ file stays ordinary markdown for every other reader:
 Anything else is shown as Open and left alone until you pick a status.
 
 **Editing.** Click a ticket's text to change it, click its chip to change the
-status, use `⋯` to send it to the attached terminal or delete it, and `+` (in
-the header or in a lane) to add one. The board shows two orders — status board
-or file order — and a filter; both are display-only and never reorder the file.
+status, use `⋯` to send it to the attached terminal or delete it, and `+` in the
+header to add one. Tickets sit in a single row, left to right: a status is a chip
+on the card, never a column, and a list longer than the strip scrolls sideways
+under a thin scrollbar. The row shows two orders — open first, or file order —
+and a filter; both are display-only and never reorder the file.
 
 **Saving.** Edits are local first and written after 300 ms of quiet (1500 ms
 ceiling), batched so a burst of typing is one write. Each write replaces only
@@ -139,7 +141,7 @@ no tab open, on a read-only tab, and while a terminal reconnects.
 identity directory from the core and reads `<dir>/TODO.md` through an `os.Root`
 anchored there, rejecting directories, symlinks, files over 64 MiB and invalid
 UTF-8. Parsing runs server-side in the vendored lutez WASM module, so a file this
-build cannot read is an error the board shows, never a blank list that invites a
+build cannot read is an error the strip shows, never a blank list that invites a
 save.
 
 Design details, API shapes and the test matrix live in

@@ -929,7 +929,7 @@
       "ticketCount": "{{count}} \u6761",
       "filter": "\u7b5b\u9009\u4e8b\u9879",
       "viewToFile": "\u6587\u4ef6\u987a\u5e8f",
-      "viewToBoard": "\u770b\u677f",
+      "viewByStatus": "\u5f85\u529e\u4f18\u5148",
       "loading": "\u6b63\u5728\u52a0\u8f7d TODO.md\u2026",
       "failed": "\u65e0\u6cd5\u52a0\u8f7d TODO.md",
       "retry": "\u91cd\u8bd5",

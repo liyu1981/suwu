@@ -37,7 +37,7 @@ export interface TodoDrawerProps {
   sendDisabledReason?: string | null;
 }
 
-/** Board configuration remembered per tile: which view, which status lanes. */
+/** Display configuration remembered per tile: which order, which statuses. */
 const VIEW_KEY = 'suwu.baikal.todo-view';
 
 interface StoredView {
@@ -186,11 +186,9 @@ export function TodoDrawer({
     body = (
       <TodoBoard
         items={filtered}
-        mode={mode}
         emptyText={t('baikal.todo.noMatches')}
         onEdit={todo.updateItem}
         onCommit={todo.saveNow}
-        onCreate={(status) => todo.createItem('', status)}
         onSend={send}
         onDelete={todo.deleteItem}
         canSend={canSend}
@@ -252,10 +250,10 @@ export function TodoDrawer({
         <button
           type="button"
           onClick={switchMode}
-          title={t(mode === 'status' ? 'baikal.todo.viewToFile' : 'baikal.todo.viewToBoard')}
+          title={t(mode === 'status' ? 'baikal.todo.viewToFile' : 'baikal.todo.viewByStatus')}
           className="h-7 shrink-0 rounded-[6px] border border-white/10 bg-white/[0.04] px-2 text-[10px] font-medium uppercase tracking-wide text-white/60 transition hover:bg-white/[0.08] hover:text-white"
         >
-          {t(mode === 'status' ? 'baikal.todo.viewToFile' : 'baikal.todo.viewToBoard')}
+          {t(mode === 'status' ? 'baikal.todo.viewToFile' : 'baikal.todo.viewByStatus')}
         </button>
 
         <button

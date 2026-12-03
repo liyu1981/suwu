@@ -106,6 +106,8 @@ func (s *Server) handleBaikalAPI(w http.ResponseWriter, r *http.Request) {
 		s.handleBaikalTerminal(w, r)
 	case "/api/baikal/assign":
 		s.handleBaikalAssign(w, r)
+	case "/api/baikal/todo":
+		s.handleBaikalTodo(w, r)
 	default:
 		http.NotFound(w, r)
 	}
@@ -127,6 +129,7 @@ func (s *Server) handleBaikalSnapshot(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	snap.Core.Session = core.Session()
+	s.decorateTodo(&snap)
 	writeJSON(w, http.StatusOK, snap)
 }
 

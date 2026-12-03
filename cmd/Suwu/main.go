@@ -879,6 +879,7 @@ func run(debugCfg debugConfig) error {
 	srv.CloseDB()
 	srv.CloseSFTP()
 	srv.CloseStatic()
+	srv.CloseTodoParser()
 	shutdown()
 	forwardManager.Close()
 	notifyListener.Close()

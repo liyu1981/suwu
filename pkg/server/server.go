@@ -30,6 +30,7 @@ import (
 	"suwu/pkg/session"
 	"suwu/pkg/sftp"
 	"suwu/pkg/staticserve"
+	"suwu/pkg/todomd"
 )
 
 // CSP is the Content-Security-Policy applied to all HTML responses.
@@ -115,6 +116,12 @@ type Server struct {
 	extLegacyWarned bool
 	// baikal is the herdr-core client registry (one connection per core session).
 	baikal *baikalCores
+	// todoStats caches the hasTodo stat behind the space list's todo icon.
+	todoStats *todoStatCache
+	// todoParserMu guards the lazily compiled lutez parser and its first-error.
+	todoParserMu   sync.Mutex
+	todoParserInst *todomd.Parser
+	todoParserErr  error
 	// toolsBusy makes the tools page install one tool at a time.
 	toolsBusy toolsBusy
 	// caCertDER is the local CA certificate (DER) served at /ca.crt so a phone
@@ -169,6 +176,7 @@ func New(cfg *auth.Config, assetsFS fs.FS, sessions *session.Manager, nl *notify
 	return &Server{
 		cfg:         cfg,
 		baikal:      newBaikalCores(),
+		todoStats:   newTodoStatCache(),
 		assets:      assetsFS,
 		sessions:    sessions,
 		notify:      nl,

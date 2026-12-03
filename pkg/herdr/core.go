@@ -448,8 +448,11 @@ type Space struct {
 	Order            int    `json:"order,omitempty"`
 	// CreatedMS is when the space's first terminal was opened: spaces are shown
 	// in creation order, so this is what the list sorts by.
-	CreatedMS int64          `json:"createdMs,omitempty"`
-	Synthetic bool           `json:"synthetic,omitempty"`
+	CreatedMS int64 `json:"createdMs,omitempty"`
+	Synthetic bool  `json:"synthetic,omitempty"`
+	// HasTodo is set by the Suwu server, never by the core: it reports that
+	// IdentityCwd contains a TODO.md, which is a fact about the directory.
+	HasTodo   bool           `json:"hasTodo,omitempty"`
 	Terminals []TerminalView `json:"terminals"`
 }
 

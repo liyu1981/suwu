@@ -5,6 +5,7 @@ import { SendIcon, TrashIcon } from '../icons';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import {
   statusLabelKey,
+  TODO_STATUS_EMOJI,
   statusTone,
   ticketNumber,
   TODO_STATUSES,
@@ -89,6 +90,7 @@ interface CardHandlers {
 /** One ticket: number, editable text, status chip, and its actions. */
 export function TodoCard({ item, ...handlers }: { item: TodoItem } & CardHandlers) {
   const { t } = useTranslation();
+  const tone = statusTone(item.status);
   const isTemp = item.id.startsWith('tmp-');
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(item.text);
@@ -118,11 +120,28 @@ export function TodoCard({ item, ...handlers }: { item: TodoItem } & CardHandler
   }, [handlers, isTemp, item.id, item.text]);
 
   return (
-    <article className="group flex w-56 shrink-0 flex-col gap-1 rounded-[6px] border border-white/10 bg-white/[0.04] px-2 py-1.5 transition hover:bg-white/[0.07]">
-      <div className="flex items-center gap-1.5">
-        <span className="shrink-0 font-mono text-[10px] tabular-nums text-white/35">
+    // 56 = the card's own width (w-56), so the minimum is a 1:1 ticket. It is a
+    // *minimum*, not a fixed height: a long ticket wraps and grows past it.
+    <article
+      className={cn(
+        'group flex w-56 min-h-56 shrink-0 flex-col gap-1.5 rounded-[6px] border border-black/10 px-2 py-1.5',
+        'shadow-[0_8px_18px_rgba(0,0,0,0.28),0_1px_3px_rgba(0,0,0,0.2)] transition hover:shadow-[0_10px_22px_rgba(0,0,0,0.34)]',
+        tone.paper,
+        'text-[#26241d]',
+      )}
+    >
+      <div className="flex shrink-0 items-center gap-1.5">
+        <span className="shrink-0 font-mono text-[10px] tabular-nums text-[#26241d]/50">
           {ticketNumber(item.ordinal)}
         </span>
+        <StatusPicker
+          status={item.status}
+          disabled={!handlers.onEdit}
+          onPick={(status) => {
+            handlers.onEdit?.(item.id, { status });
+            handlers.onCommit?.();
+          }}
+        />
         <span className="min-w-0 flex-1" />
         <CardMenu {...handlers} item={item} />
       </div>
@@ -131,7 +150,7 @@ export function TodoCard({ item, ...handlers }: { item: TodoItem } & CardHandler
         <textarea
           ref={textareaRef}
           autoFocus
-          rows={Math.min(6, Math.max(1, item.text.split('\n').length + 1))}
+          rows={Math.min(10, Math.max(1, item.text.split('\n').length + 1))}
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
@@ -148,27 +167,22 @@ export function TodoCard({ item, ...handlers }: { item: TodoItem } & CardHandler
           autoCapitalize="off"
           autoCorrect="off"
           aria-label={t('baikal.todo.editTicket')}
-          className="w-full resize-none rounded-[4px] border border-sky-400/40 bg-black/40 px-1 py-0.5 text-sm leading-snug text-white outline-none"
+          className="w-full flex-1 resize-none rounded-[4px] border border-[#26241d]/40 bg-white/70 px-1 py-0.5 text-sm leading-snug text-[#26241d] outline-none"
         />
       ) : (
+        // flex-col + justify-start: a button centres its content by default, and
+        // this one fills the 1:1 card, so the text has to start at the top.
+        // pre-wrap keeps the author's line breaks, break-words handles a word
+        // longer than the card, and the card grows to fit whatever wraps out.
         <button
           type="button"
           onClick={() => handlers.onEdit && setEditing(true)}
           disabled={!handlers.onEdit}
-          className="w-full whitespace-pre-wrap break-words rounded-[4px] px-1 py-0.5 text-left text-sm leading-snug text-white/85 transition hover:bg-white/[0.05] disabled:cursor-default"
+          className="flex w-full flex-1 flex-col justify-start whitespace-pre-wrap break-words rounded-[4px] px-1 py-0.5 text-left text-sm leading-snug text-[#26241d] transition hover:bg-black/[0.05] disabled:cursor-default"
         >
-          {item.text || <span className="text-white/30">{t('baikal.todo.noText')}</span>}
+          {item.text || <span className="text-[#26241d]/45">{t('baikal.todo.noText')}</span>}
         </button>
       )}
-
-      <StatusPicker
-        status={item.status}
-        disabled={!handlers.onEdit}
-        onPick={(status) => {
-          handlers.onEdit?.(item.id, { status });
-          handlers.onCommit?.();
-        }}
-      />
     </article>
   );
 }
@@ -194,12 +208,19 @@ function StatusPicker({
           disabled={disabled}
           aria-label={t(statusLabelKey(status))}
           title={t('baikal.todo.changeStatus')}
+          // tone.dot is the fill: the same class the menu entries use, so the
+          // indicator and the option it maps to read as one colour. The emoji
+          // says what the word says, one size up so it stays legible at 10px.
           className={cn(
-            'w-fit rounded-[4px] border px-1 py-px text-[10px] font-medium uppercase tracking-wide transition',
+            'inline-flex w-fit items-center gap-1 rounded-[4px] px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wide transition',
+            tone.dot,
             tone.chip,
-            disabled ? 'cursor-default opacity-70' : 'hover:brightness-125',
+            disabled ? 'cursor-default opacity-70' : 'hover:brightness-110',
           )}
         >
+          <span aria-hidden className="text-[11px] leading-none">
+            {TODO_STATUS_EMOJI[status]}
+          </span>
           {t(statusLabelKey(status))}
         </button>
       </PopoverTrigger>
@@ -249,7 +270,7 @@ function CardMenu({
           type="button"
           aria-label={t('baikal.todo.actions')}
           title={t('baikal.todo.actions')}
-          className="grid h-5 w-5 shrink-0 place-items-center rounded text-white/35 transition hover:bg-white/10 hover:text-white/80"
+          className="grid h-5 w-5 shrink-0 place-items-center rounded text-[#26241d]/45 transition hover:bg-black/10 hover:text-[#26241d]"
         >
           ⋯
         </button>

@@ -17,6 +17,7 @@ import {
   statusForMarker,
   statusLabelKey,
   statusTone,
+  TODO_STATUS_EMOJI,
   ticketNumber,
   EMPTY_DRAFT,
   emptyDraft,
@@ -57,6 +58,26 @@ for (const status of TODO_STATUSES) {
 }
 assert.equal(statusLabelKey('nope'), 'baikal.todo.status.open');
 assert.deepEqual(statusTone('nope'), statusTone('open'));
+
+// Every status carries an emoji, they are all different, and they are literal
+// characters (not escapes) so the file reads as what the chip shows.
+for (const status of TODO_STATUSES) {
+  const emoji = TODO_STATUS_EMOJI[status];
+  assert.ok(emoji, `no emoji for ${status}`);
+  // A single code point: the spread counts them, `.length` counts UTF-16 units,
+  // so a surrogate-pair emoji reads 1 and 2.
+  assert.equal([...emoji].length, 1, `${status} emoji must be a single code point`);
+}
+assert.equal(
+  new Set(TODO_STATUSES.map((s) => TODO_STATUS_EMOJI[s])).size,
+  TODO_STATUSES.length,
+  'two statuses share an emoji',
+);
+assert.equal(TODO_STATUS_EMOJI.open, '\u{1F532}');
+assert.equal(TODO_STATUS_EMOJI.done, '\u2705');
+assert.equal(TODO_STATUS_EMOJI.blocked, '\u26D4');
+assert.equal(TODO_STATUS_EMOJI.review, '\u{1F440}');
+assert.equal(TODO_STATUS_EMOJI.doing, '\u{1F504}');
 
 // ── ticket numbers ───────────────────────────────────────────────────────────
 assert.equal(ticketNumber(5), '#05');
@@ -147,17 +168,19 @@ assert.deepEqual([...parseStatuses('nope')], []);
 assert.deepEqual([...parseStatuses(['x'])], []);
 
 // ── drawer height ────────────────────────────────────────────────────────────
-assert.equal(TODO_HEIGHT_DEFAULT, 250);
-assert.equal(clampTodoHeight(250, 900), 250, 'the default is inside the clamp');
-assert.equal(clampTodoHeight(100, 900), 160, 'never below the 160px floor');
+assert.equal(TODO_HEIGHT_DEFAULT, 290);
+assert.equal(clampTodoHeight(290, 900), 290, 'the default is inside the clamp');
+assert.equal(clampTodoHeight(100, 900), 290, 'never below the 290px floor');
 assert.equal(clampTodoHeight(900, 900), 630, 'never above 70% of the content area');
-assert.equal(clampTodoHeight(5000, 100), 160, 'a tiny content area still floors at 160');
+assert.equal(clampTodoHeight(5000, 100), 290, 'a tiny content area still floors at 290');
 assert.equal(clampTodoHeight(Number.NaN, 900), TODO_HEIGHT_DEFAULT);
 
 assert.equal(readTodoHeight(null), TODO_HEIGHT_DEFAULT);
 assert.equal(readTodoHeight(''), TODO_HEIGHT_DEFAULT);
 assert.equal(readTodoHeight('garbage'), TODO_HEIGHT_DEFAULT);
 assert.equal(readTodoHeight('-5'), TODO_HEIGHT_DEFAULT);
+// A height stored by an older build must not reopen the strip half a card tall.
+assert.equal(readTodoHeight('250'), 290, 'a stale value is floored');
 assert.equal(readTodoHeight('320'), 320);
 assert.equal(readTodoHeight('320.6'), 321);
 

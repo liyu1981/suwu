@@ -39,30 +39,70 @@ export function statusLabelKey(status: TodoStatus): string {
 }
 
 /**
- * Semantic tone classes for a status, reusing the Baikal agent palette rather
- * than inventing colours: amber = in progress, orange = blocked, sky = review,
- * green = done, muted = open.
+ * One emoji per status, read by the chip in the card header. They are not
+ * translated — an unchecked box, arrows, a stop sign, eyes and a check mean the
+ * same thing in every locale — so they live in the model beside the colours
+ * rather than in a locale file.
+ *
+ *   open     not started
+ *   doing    in progress
+ *   blocked  stopped by something
+ *   review   being looked at
+ *   done     finished
  */
-export const TODO_STATUS_TONE: Record<TodoStatus, { dot: string; chip: string }> = {
+export const TODO_STATUS_EMOJI: Record<TodoStatus, string> = {
+  open: '🔲', // the box nobody has ticked
+  doing: '🔄', // work underway
+  blocked: '⛔', // stopped by something
+  review: '👀', // being looked at
+  done: '✅', // ticked
+};
+
+/** The note extension's ink, for anything a card draws on paper. */
+export const TODO_PAPER_INK = '#26241d';
+
+/**
+ * Chrome for the status chip on a paper card: a hairline and the ink. The
+ * chip's *colour* comes from `dot` — the very class the status picker's menu
+ * entries show — so an indicator and the option it stands for are the same
+ * colour by construction rather than by coincidence.
+ */
+export const TODO_CHIP_ON_PAPER = 'border border-black/15 text-[#26241d]';
+
+/**
+ * The card papers, taken from the note extension's Post-it palette
+ * (`examples/extension/note/src/style.css`): the same five soft, low-chroma
+ * pastels, one per status, all carrying the same ink. A status is the card's
+ * colour, so nothing on the card itself needs to be grey.
+ *
+ * `dot` stays on the dark Baikal palette because it is drawn in the status
+ * picker's menu, which floats over the tile rather than over paper.
+ */
+export const TODO_STATUS_TONE: Record<TodoStatus, { dot: string; chip: string; paper: string }> = {
   open: {
     dot: 'bg-white/30',
-    chip: 'border-white/15 bg-white/[0.06] text-white/60',
+    chip: TODO_CHIP_ON_PAPER,
+    paper: 'bg-[#f7edc6]', // yellow
   },
   doing: {
     dot: 'bg-amber-400',
-    chip: 'border-amber-400/30 bg-amber-400/10 text-amber-200',
+    chip: TODO_CHIP_ON_PAPER,
+    paper: 'bg-[#d9e9f1]', // blue
   },
   blocked: {
     dot: 'bg-orange-400',
-    chip: 'border-orange-400/30 bg-orange-400/10 text-orange-200',
+    chip: TODO_CHIP_ON_PAPER,
+    paper: 'bg-[#f8e2c9]', // orange
   },
   review: {
     dot: 'bg-sky-400',
-    chip: 'border-sky-400/30 bg-sky-400/10 text-sky-200',
+    chip: TODO_CHIP_ON_PAPER,
+    paper: 'bg-[#f5dbe2]', // pink
   },
   done: {
     dot: 'bg-green-500',
-    chip: 'border-green-500/30 bg-green-500/10 text-green-200',
+    chip: TODO_CHIP_ON_PAPER,
+    paper: 'bg-[#deecd4]', // green
   },
 };
 
@@ -137,15 +177,24 @@ export function parseStatuses(raw: unknown): Set<TodoStatus> {
   return new Set(TODO_STATUSES.filter((status) => raw.includes(status)));
 }
 
-/** Clamp a dragged height into the plan's 160px … 70% of the content area. */
-export function clampTodoHeight(height: number, available: number): number {
-  const max = Math.max(160, Math.round(available * 0.7));
-  if (!Number.isFinite(height)) return TODO_HEIGHT_DEFAULT;
-  return Math.min(max, Math.max(160, Math.round(height)));
-}
+/**
+ * The height the drawer opens at, and the floor it cannot be dragged below.
+ *
+ * 290 = the header (~40px) + the card's 1:1 minimum (w-56 = 224px) + the row
+ * padding and the resize handle. Anything shorter scrolls a single card, which
+ * is exactly what the floor exists to avoid.
+ */
+export const TODO_HEIGHT_DEFAULT = 290;
 
-/** The height the drawer opens at. */
-export const TODO_HEIGHT_DEFAULT = 250;
+/** The smallest height the drawer may be dragged to. */
+export const TODO_HEIGHT_MIN = 290;
+
+/** Clamp a dragged height into TODO_HEIGHT_MIN … 70% of the content area. */
+export function clampTodoHeight(height: number, available: number): number {
+  const max = Math.max(TODO_HEIGHT_MIN, Math.round(available * 0.7));
+  if (!Number.isFinite(height)) return TODO_HEIGHT_DEFAULT;
+  return Math.min(max, Math.max(TODO_HEIGHT_MIN, Math.round(height)));
+}
 
 /** Where the dragged height is remembered, per tile. */
 export const TODO_HEIGHT_KEY = 'suwu.baikal.todo-height';
@@ -155,7 +204,7 @@ export function readTodoHeight(raw: string | null): number {
   if (raw === null) return TODO_HEIGHT_DEFAULT;
   const value = Number(raw);
   if (!Number.isFinite(value) || value <= 0) return TODO_HEIGHT_DEFAULT;
-  return Math.round(value);
+  return clampTodoHeight(value, Number.POSITIVE_INFINITY);
 }
 
 // the save queue's pure half: draft, merge, confirm, re-key

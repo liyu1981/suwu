@@ -124,9 +124,11 @@ opening every space. It is only a boolean; the count arrives with the drawer.
 Placement: inside `main`, **the first row, above the terminal pills (tab) bar**.
 Opening it pushes the tab bar and the terminal down; it is a flex sibling, not an
 overlay, so the terminal shrinks and xterm refits (the same contract as the
-soft-input panel). Default height is **250 px**; a divider at its bottom edge is
-dragged to resize (minimum 160 px, maximum 70 % of the content area), nudged with
-the arrow keys when focused, and `Enter` resets it to 250 px. The height is
+soft-input panel). Default height is **290 px**, which is also the floor: header
+(~40 px) + the card's 1:1 minimum (224 px) + the row padding and the resize
+handle, so a full card fits with no scrollbar. A divider at the bottom edge is
+dragged to resize (minimum 290 px, maximum 70 % of the content area), nudged with
+the arrow keys when focused, and `Enter` resets it to 290 px. The height is
 remembered per tile in `localStorage` (`suwu.baikal.todo-height`).
 
 ```
@@ -436,7 +438,7 @@ frontend/src/components/baikal/TodoDrawer.tsx
 frontend/src/components/baikal/TodoBoard.tsx      // the card row, editing, actions
 frontend/src/components/baikal/TodoSendDialog.tsx // edit + send with/without Enter
 frontend/src/components/baikal/useBaikalTodo.ts   // fetch/save/conflict
-frontend/src/components/baikal/useTodoHeight.ts   // 250px default, drag, persistence
+frontend/src/components/baikal/useTodoHeight.ts   // 290px default/floor, drag, persistence
 frontend/src/lib/baikalTodo.ts                    // pure model, labels, view order
 ```
 
@@ -484,10 +486,11 @@ Do not put React or fetch in the pure module; `check-baikal.mjs` (or a sibling
   `text-[11px]` hints, `text-[10px]` ordinals/status chips).
 - Use the shared materials: the drawer/header rail uses `glass-control`; ticket
   cards use the same translucent surface and border as other Baikal rows.
-  Status chips reuse semantic tone tokens (the Baikal status palette: amber for
-  doing, orange/red for blocked, sky for review, green for done, muted for
-  open) through one `TODO_STATUS_TONE` map in `lib/baikalTodo.ts`; never
-  hand-roll hex/rgba. Follow
+  The card's paper is the note extension's Post-it palette (one pastel per
+  status, `#26241d` ink), and the status chip's fill is `dot` — the same class
+  the status picker's menu entries show, so an indicator and the option it maps
+  to are one colour by construction. Both come from the single
+  `TODO_STATUS_TONE` map in `lib/baikalTodo.ts`; never hand-roll hex/rgba. Follow
   `.opencode/skills/suwu-tile-plugin-design/SKILL.md` §11 for materials and type.
 - No controls in the tile's top-right toolbar zone; the drawer close button is
   at the right edge of the drawer header, below that zone.
@@ -608,7 +611,7 @@ Frontend (`frontend/scripts/check-baikal.mjs` or new check):
 
 - status mapping and labels; filter by text/status; open-first vs file-order
   ordering; ordinal formatting; unknown marker fallback;
-- height clamp/reset helper: 250 px default, drag bounds, persisted value;
+- height clamp/reset helper: 290 px default and floor, drag bounds, persisted value;
 - save-queue reducer: coalescing by id, max-wait, create+edit, edit during
   in-flight, flush on close, stop on conflict;
 - send payload builder: with/without carriage return, bracketed-paste path,
@@ -626,8 +629,9 @@ Manual checklist:
 5. Type repeatedly in one ticket then stop: exactly one POST/write occurs; the
    header shows Saving… then Saved. Same for flipping several statuses quickly.
 6. Switch between open-first and file order; neither writes a reorder. Drag
-   the bottom divider from 250 px, reload, and confirm the height is restored;
-   focus the divider, nudge with arrows, Enter resets to 250 px.
+   the bottom divider, reload, and confirm the height is restored; focus the
+   divider, nudge with arrows, Enter resets to 290 px, and dragging below 290 px
+   snaps back.
 7. Send a ticket to the active terminal: edit the dialog text; “without Enter”
    leaves the text unexecuted, “with Enter” runs it; Esc sends nothing and
    `TODO.md` is unchanged. The button is disabled with no tab and on a
@@ -672,7 +676,7 @@ because the icon only appears once `hasTodo` is in the snapshot.
    line + continuation/nested lines) after confirmation. Drag-reorder is out;
    the view can be switched between open-first and file order, and neither
    writes a reorder.
-3. **Drawer height** starts at **250 px** and is draggable (160 px minimum, 70 %
+3. **Drawer height** starts at **290 px** and cannot go below it (70 %
    maximum), remembered per tile; keyboard arrows nudge it and Enter resets it.
 4. **Send content** is the stored ticket text (inline markdown included), edited
    in the dialog; no plain-text toggle in v1.

@@ -7,7 +7,7 @@ import {
 } from '../../lib/baikalTodo';
 
 /**
- * The TODO drawer's height: 250 px to start, dragged from the divider at its
+ * The TODO drawer's height: 290 px to start (its floor too), dragged from the divider at its
  * bottom edge, remembered per tile.
  *
  * The parent's height is read at drag time rather than observed, because the
@@ -31,7 +31,8 @@ export interface TodoHeight {
   dragging: boolean;
 }
 
-const MIN = 160;
+/** Matches TODO_HEIGHT_MIN: a full card plus the strip's chrome. */
+const MIN = 290;
 
 function read(): number {
   try {

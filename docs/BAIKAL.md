@@ -100,8 +100,9 @@ terminals keep running, and a space with no live terminal stops being listed.
 A space whose identity directory holds a `TODO.md` gets a checklist icon on its
 row (and a badge on its icon when the panel is collapsed). Clicking it opens the
 TODO strip at the top of the right panel, above the tab bar; the close button on
-its right edge puts it away, and the divider under it drags to resize (250 px to
-start, remembered per tile).
+its right edge puts it away, and the divider under it drags to resize (290 px by
+default and as the floor, so a full card fits without a scrollbar; remembered per
+tile).
 
 Only **task list items** are tickets — prose, headings, code fences and ordinary
 bullets are not. The statuses come from the marker inside the brackets, so the

@@ -34,6 +34,9 @@ export type BaikalTerminal = {
 export type BaikalSpace = {
   id: string;
   name: string;
+  /** The identity directory holds a TODO.md; server-populated, so the row can
+   *  show the board icon before anything is fetched. */
+  hasTodo?: boolean;
   customName?: string;
   identityCwd: string;
   identityTerminal?: string;

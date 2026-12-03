@@ -13,6 +13,7 @@ import {
   type BaikalSpace,
   type BaikalTerminal,
 } from '../../lib/baikal';
+import { TodoListIcon } from '../icons';
 import { SpaceMenu } from './SpaceMenu';
 import { TerminalMenu } from './TerminalMenu';
 
@@ -31,6 +32,8 @@ export interface SpaceListProps {
   activeSpaceId: string;
   activeTerminal?: string;
   onSelectSpace: (space: BaikalSpace) => void;
+  /** Open the space's TODO.md board. Absent means the board is unavailable. */
+  onOpenTodo?: (space: BaikalSpace) => void;
   onOpen: (terminal: BaikalTerminal, observe: boolean) => void;
   onNewSpace: () => void;
   creating?: boolean;
@@ -49,6 +52,7 @@ export function SpaceList({
   activeSpaceId,
   activeTerminal,
   onSelectSpace,
+  onOpenTodo,
   onOpen,
   onNewSpace,
   creating,
@@ -200,6 +204,17 @@ export function SpaceList({
                   </span>
                   <span className="shrink-0 text-[11px] text-white/30">{terminals.length}</span>
                 </button>
+                {space.hasTodo && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenTodo?.(space)}
+                    aria-label={t('baikal.todo.open')}
+                    title={t('baikal.todo.open')}
+                    className="grid h-5 w-5 shrink-0 place-items-center rounded text-white/40 transition hover:bg-white/10 hover:text-sky-300"
+                  >
+                    <TodoListIcon className="h-3 w-3" />
+                  </button>
+                )}
                 <SpaceMenu
                   space={space}
                   onRename={onRename}

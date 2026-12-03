@@ -925,6 +925,33 @@
   "baikal": {
     "spaces": "Spaces",
     "railSpaceInfo": "{{name}} · {{terminals}} terminals · {{agents}} agents",
+    "todo": {
+      "title": "TODO.md",
+      "open": "Open TODO.md",
+      "close": "Close TODO.md",
+      "ticketCount": "{{count}} tickets",
+      "filter": "Filter tickets",
+      "viewToFile": "File order",
+      "viewToBoard": "Board",
+      "loading": "Loading TODO.md\u2026",
+      "failed": "TODO.md could not be loaded",
+      "retry": "Retry",
+      "noFile": "No TODO.md in this space",
+      "noFileHint": "{{name}} has no TODO.md yet. Create one with a line like: - [ ] first task",
+      "noTasks": "TODO.md has no task items",
+      "noTasksHint": "Add a line like: - [ ] first task",
+      "noMatches": "Nothing matches",
+      "noText": "no text",
+      "line": "line {{line}}",
+      "resize": "Resize the TODO panel",
+      "status": {
+        "open": "Open",
+        "doing": "Doing",
+        "blocked": "Blocked",
+        "review": "Review",
+        "done": "Done"
+      }
+    },
     "unassigned": "Unassigned",
     "filter": "Filter",
     "empty": "No terminals yet",

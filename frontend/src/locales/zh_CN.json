@@ -922,6 +922,33 @@
   "baikal": {
     "spaces": "空间",
     "railSpaceInfo": "{{name}} · {{terminals}} 个终端 · {{agents}} 个智能体",
+    "todo": {
+      "title": "TODO.md",
+      "open": "打开 TODO.md",
+      "close": "关闭 TODO.md",
+      "ticketCount": "{{count}} \u6761",
+      "filter": "\u7b5b\u9009\u4e8b\u9879",
+      "viewToFile": "\u6587\u4ef6\u987a\u5e8f",
+      "viewToBoard": "\u770b\u677f",
+      "loading": "\u6b63\u5728\u52a0\u8f7d TODO.md\u2026",
+      "failed": "\u65e0\u6cd5\u52a0\u8f7d TODO.md",
+      "retry": "\u91cd\u8bd5",
+      "noFile": "\u8be5\u7a7a\u95f4\u8fd8\u6ca1\u6709 TODO.md",
+      "noFileHint": "{{name}} \u8fd8\u6ca1\u6709 TODO.md\u3002\u65b0\u5efa\u4e00\u4e2a\uff0c\u5199\u5165\u7c7b\u4f3c\u8fd9\u6837\u7684\u4e00\u884c\uff1a- [ ] \u7b2c\u4e00\u4e2a\u4e8b\u9879",
+      "noTasks": "TODO.md \u4e2d\u6ca1\u6709\u4e8b\u9879",
+      "noTasksHint": "\u6dfb\u52a0\u4e00\u884c\uff0c\u4f8b\u5982\uff1a- [ ] \u7b2c\u4e00\u4e2a\u4e8b\u9879",
+      "noMatches": "\u6ca1\u6709\u5339\u914d\u9879",
+      "noText": "\u65e0\u6587\u5b57",
+      "line": "\u7b2c {{line}} \u884c",
+      "resize": "\u8c03\u6574 TODO \u9762\u677f\u9ad8\u5ea6",
+      "status": {
+        "open": "\u5f85\u529e",
+        "doing": "\u8fdb\u884c\u4e2d",
+        "blocked": "\u53d7\u963b",
+        "review": "\u5f85\u8bc4\u5ba1",
+        "done": "\u5b8c\u6210"
+      }
+    },
     "unassigned": "未分组",
     "filter": "过滤",
     "empty": "还没有终端",

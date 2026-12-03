@@ -336,6 +336,29 @@ export function TrashIcon({ className = 'h-3 w-3' }: { className?: string }) {
   );
 }
 
+/** A checklist: two ruled lines with a tick, for the TODO.md board. */
+export function TodoListIcon({ className = 'h-3 w-3' }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.9}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M4 6.5 5.6 8.1 8.4 5.3" />
+      <path d="M4 13.5 5.6 15.1 8.4 12.3" />
+      <path d="M4 20.5 5.6 22.1" opacity="0" />
+      <path d="M11.5 7h8.5" />
+      <path d="M11.5 14h8.5" />
+      <path d="M4 20h16" />
+    </svg>
+  );
+}
+
 export function SearchIcon({ className = 'h-3 w-3' }: { className?: string }) {
   return (
     <svg

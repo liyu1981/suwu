@@ -33,6 +33,7 @@ import { useBaikalData } from './useBaikalData';
 import { AgentList } from './AgentList';
 import { cn } from '@/lib/utils';
 import { SpaceList } from './SpaceList';
+import { TodoDrawer } from './TodoDrawer';
 import { TabBar } from './TabBar';
 import { BaikalTerm } from './BaikalTerm';
 import { PeekDialog } from './TerminalMenu';
@@ -104,6 +105,8 @@ function BaikalWorkspace() {
    *  focus back: the click landed on a button, and typing should reach the shell
    *  — including when the tab was already the active one. */
   const [focusTick, setFocusTick] = useState(0);
+  /** The space whose TODO.md board is open, or null when the drawer is closed. */
+  const [todoSpaceId, setTodoSpaceId] = useState<string | null>(null);
 
   const sidebar = useSidebarCollapse('baikal');
   /** True inside the phone shell (or on a touch-first device): the expanded
@@ -124,6 +127,12 @@ function BaikalWorkspace() {
   const activeSpace = orderedSpaces.find((space) => space.id === activeSpaceId);
   const active = spaceTabs[activeSpaceId] ?? EMPTY_SPACE_TABS;
   const activeTab = active.tabs.find((tab) => tab.id === active.activeId);
+  // The drawer belongs to the selected space: choosing another one closes it,
+  // so a board is never left open showing a directory you navigated away from.
+  const todoSpace =
+    todoSpaceId && todoSpaceId === activeSpaceId
+      ? (orderedSpaces.find((space) => space.id === todoSpaceId) ?? null)
+      : null;
 
   // Restore once, as soon as the WM has answered — an answer of `null` means
   // "nothing saved", which is not the same as "not answered yet" and must still
@@ -228,6 +237,18 @@ function BaikalWorkspace() {
     },
     [collapseForMobile],
   );
+
+  /** Select a space and open its TODO.md board above the tab bar. */
+  const openTodo = useCallback(
+    (space: BaikalSpace) => {
+      setActiveSpaceId(space.id);
+      setTodoSpaceId(space.id);
+      collapseForMobile();
+    },
+    [collapseForMobile],
+  );
+
+  const closeTodo = useCallback(() => setTodoSpaceId(null), []);
 
   // Closing a tab ends that terminal's program. Hiding a tab (switching space)
   // only detaches the view; the × is the deliberate "stop this" — so it kills the
@@ -447,6 +468,7 @@ function BaikalWorkspace() {
                 activeSpaceId={activeSpaceId}
                 activeTerminal={activeTab?.terminal}
                 onSelectSpace={selectSpace}
+                onOpenTodo={openTodo}
                 onOpen={open}
                 onNewSpace={() => void newShell(true)}
                 creating={creating}
@@ -500,6 +522,7 @@ function BaikalWorkspace() {
         )}
 
         <main className="flex min-w-0 flex-1 flex-col">
+          {todoSpace && <TodoDrawer space={todoSpace} session={session} onClose={closeTodo} />}
           <TabBar
             tabs={active.tabs}
             activeId={active.activeId}

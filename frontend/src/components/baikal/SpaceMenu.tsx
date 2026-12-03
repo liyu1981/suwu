@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { TodoListIcon } from '../icons';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { cn } from '@/lib/utils';
 import { SPACE_COLOURS, spaceColour, type BaikalSpace } from '../../lib/baikal';
@@ -16,9 +17,11 @@ export interface SpaceMenuProps {
   onRename: (space: BaikalSpace, name: string) => void;
   onColour: (space: BaikalSpace, colour: string) => void;
   onForget: (space: BaikalSpace) => void;
+  /** Offered only while the space has no TODO.md. */
+  onCreateTodo?: (space: BaikalSpace) => void;
 }
 
-export function SpaceMenu({ space, onRename, onColour, onForget }: SpaceMenuProps) {
+export function SpaceMenu({ space, onRename, onColour, onForget, onCreateTodo }: SpaceMenuProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState(space.customName ?? '');
@@ -93,6 +96,26 @@ export function SpaceMenu({ space, onRename, onColour, onForget }: SpaceMenuProp
             />
           ))}
         </div>
+
+        {onCreateTodo && !space.hasTodo && (
+          <>
+            <div className="my-2 border-t border-white/[0.06]" />
+            <button
+              type="button"
+              onClick={() => {
+                onCreateTodo(space);
+                setOpen(false);
+              }}
+              className="flex w-full items-center gap-2 rounded px-2 py-1 text-left text-xs text-white/75 transition hover:bg-white/[0.08]"
+            >
+              <TodoListIcon className="h-3 w-3 text-sky-300/80" />
+              {t('baikal.todo.createFile')}
+            </button>
+            <p className="mt-1 px-2 text-[11px] leading-relaxed text-white/30">
+              {t('baikal.todo.createFileHint')}
+            </p>
+          </>
+        )}
 
         <div className="my-2 border-t border-white/[0.06]" />
         <button

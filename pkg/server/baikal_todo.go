@@ -34,6 +34,8 @@ import (
 )
 
 const (
+	// todoSeed is what a newly created TODO.md starts with.
+	todoSeed = "# TODO\n"
 	// todoFileName is the fixed name in the space's identity directory. It is
 	// deliberately not configurable: the icon and the endpoint are the same
 	// contract.
@@ -355,6 +357,9 @@ type todoWriteRequest struct {
 	Updates  []todomd.Update `json:"updates"`
 	Creates  []todomd.Create `json:"creates"`
 	Deletes  []string        `json:"deletes"`
+	// CreateFile makes an empty TODO.md when the space has none, which is how
+	// the space menu offers "Create TODO.md" without a second endpoint.
+	CreateFile bool `json:"createFile,omitempty"`
 }
 
 // handleBaikalTodoWrite answers POST /api/baikal/todo: apply a debounced batch
@@ -373,7 +378,7 @@ func (s *Server) handleBaikalTodoWrite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ops := todomd.Ops{Updates: req.Updates, Creates: req.Creates, Deletes: req.Deletes}
-	if ops.Empty() {
+	if ops.Empty() && !req.CreateFile {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "no changes"})
 		return
 	}
@@ -397,7 +402,7 @@ func (s *Server) handleBaikalTodoWrite(w http.ResponseWriter, r *http.Request) {
 	unlock := s.todoLocks.lock(req.SpaceID)
 	defer unlock()
 
-	res := s.applyTodoBatch(dir, req.BaseETag, ops)
+	res := s.applyTodoBatch(dir, req.BaseETag, ops, req.CreateFile)
 	if res.status != http.StatusOK {
 		if res.status == http.StatusConflict {
 			// Hand back the current board so the UI can show what changed
@@ -436,29 +441,44 @@ func (s *Server) handleBaikalTodoWrite(w http.ResponseWriter, r *http.Request) {
 // answer with, and a message for the non-200 cases ("" when everything went
 // well). A conflict returns the file and items it found, which is exactly what
 // the client needs to reload.
-func (s *Server) applyTodoBatch(dir, baseETag string, ops todomd.Ops) todoWriteResult {
+func (s *Server) applyTodoBatch(dir, baseETag string, ops todomd.Ops, createFile bool) todoWriteResult {
 	file, err := readTodoAt(dir)
 	if err != nil {
 		return todoWriteResult{
 			file: todoFile{Dir: dir}, status: http.StatusInternalServerError, message: err.Error(),
 		}
 	}
-	if !file.Exists {
+	items := []todomd.Item{}
+	if file.Exists {
+		parsed, status, body := s.parseTodoFile(file)
+		if status != http.StatusOK {
+			return todoWriteResult{file: file, status: status, message: body["error"]}
+		}
+		items = parsed
+		// "Create TODO.md" is an ensure, not an edit: when the file is already
+		// there (the stat cache can be up to 2s behind) there is nothing to
+		// write and nothing to disagree about.
+		if createFile && ops.Empty() {
+			return todoWriteResult{file: file, items: items, status: http.StatusOK}
+		}
+		// Optimistic concurrency: the batch was built against a version of the
+		// file that is gone. Merging here would be guessing at another editor's
+		// intent. Creating a file has no previous version to disagree with.
+		if !etagsEqual(baseETag, file.ETag) {
+			return todoWriteResult{
+				file: file, items: items, status: http.StatusConflict,
+				message: "TODO.md changed on disk",
+			}
+		}
+	} else if len(ops.Creates) == 0 && !createFile {
 		return todoWriteResult{
 			file: file, status: http.StatusNotFound, message: "TODO.md does not exist in this space",
 		}
 	}
-	items, status, body := s.parseTodoFile(file)
-	if status != http.StatusOK {
-		return todoWriteResult{file: file, status: status, message: body["error"]}
-	}
-	// Optimistic concurrency: the batch was built against a version of the file
-	// that is gone. Merging here would be guessing at another editor's intent.
-	if !etagsEqual(baseETag, file.ETag) {
-		return todoWriteResult{
-			file: file, items: items, status: http.StatusConflict,
-			message: "TODO.md changed on disk",
-		}
+	if !file.Exists && createFile {
+		// A heading makes the new file recognisable in an editor and gives the
+		// board an obvious place to add its first ticket.
+		file.Bytes = []byte(todoSeed)
 	}
 
 	updated, err := todomd.Apply(file.Bytes, items, ops)

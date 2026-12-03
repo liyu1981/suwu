@@ -34,6 +34,8 @@ export interface SpaceListProps {
   onSelectSpace: (space: BaikalSpace) => void;
   /** Open the space's TODO.md board. Absent means the board is unavailable. */
   onOpenTodo?: (space: BaikalSpace) => void;
+  /** Offered only while the space has no TODO.md. */
+  onCreateTodo?: (space: BaikalSpace) => void;
   onOpen: (terminal: BaikalTerminal, observe: boolean) => void;
   onNewSpace: () => void;
   creating?: boolean;
@@ -53,6 +55,7 @@ export function SpaceList({
   activeTerminal,
   onSelectSpace,
   onOpenTodo,
+  onCreateTodo,
   onOpen,
   onNewSpace,
   creating,
@@ -220,6 +223,7 @@ export function SpaceList({
                   onRename={onRename}
                   onColour={onColour}
                   onForget={onForget}
+                  onCreateTodo={onCreateTodo}
                 />
               </div>
               {!isCollapsed && (

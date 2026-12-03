@@ -38,6 +38,7 @@ import { TabBar } from './TabBar';
 import { BaikalTerm, type BaikalTermHandle } from './BaikalTerm';
 import { PeekDialog } from './TerminalMenu';
 import { paneIdFromLocation } from '../../lib/pane';
+import { TodoListIcon } from '../icons';
 
 /** Tabs of one space, with its own active tab. */
 interface SpaceTabs {
@@ -264,6 +265,20 @@ function BaikalWorkspace() {
 
   const closeTodo = useCallback(() => setTodoSpaceId(null), []);
 
+  /** Create an empty TODO.md for a space that has none, then show its icon. */
+  const createTodo = useCallback(
+    async (space: BaikalSpace) => {
+      try {
+        await postJson('/api/baikal/todo', { spaceId: space.id, createFile: true });
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : 'create TODO.md failed');
+      }
+      // Refresh either way: the icon follows the file, not the request.
+      await refresh();
+    },
+    [refresh],
+  );
+
   // Closing a tab ends that terminal's program. Hiding a tab (switching space)
   // only detaches the view; the × is the deliberate "stop this" — so it kills the
   // terminal first and removes the tab, rather than leaving an orphan running in
@@ -483,6 +498,7 @@ function BaikalWorkspace() {
                 activeTerminal={activeTab?.terminal}
                 onSelectSpace={selectSpace}
                 onOpenTodo={openTodo}
+                onCreateTodo={(space) => void createTodo(space)}
                 onOpen={open}
                 onNewSpace={() => void newShell(true)}
                 creating={creating}
@@ -528,6 +544,7 @@ function BaikalWorkspace() {
             activeSpaceId={activeSpaceId}
             activeTerminal={activeTab?.terminal}
             onSelectSpace={selectSpace}
+            onOpenTodo={openTodo}
             onOpenAgent={open}
             onNewSpace={() => void newShell(true)}
             creating={creating}
@@ -646,6 +663,7 @@ function CollapsedRail({
   activeSpaceId,
   activeTerminal,
   onSelectSpace,
+  onOpenTodo,
   onOpenAgent,
   onNewSpace,
   creating,
@@ -656,6 +674,7 @@ function CollapsedRail({
   activeSpaceId: string;
   activeTerminal?: string;
   onSelectSpace: (space: BaikalSpace) => void;
+  onOpenTodo: (space: BaikalSpace) => void;
   onOpenAgent: (terminal: BaikalTerminal) => void;
   onNewSpace: () => void;
   creating?: boolean;
@@ -673,32 +692,46 @@ function CollapsedRail({
     const tone = notable ? statusTone(notable.status) : null;
     const active = space.id === activeSpaceId;
     return (
-      <button
-        key={space.id}
-        type="button"
-        onClick={() => onSelectSpace(space)}
-        aria-label={space.name}
-        title={t('baikal.railSpaceInfo', {
-          name: space.name,
-          terminals: space.terminals.length,
-          agents: inSpace.length,
-        })}
-        className={cn(
-          'relative grid h-8 w-8 shrink-0 place-items-center rounded-[6px] text-[10px] font-semibold text-black/70 transition',
-          spaceColour(space.colour).dot,
-          active ? 'ring-2 ring-white/45' : 'opacity-70 hover:opacity-100',
+      // Wrapped so the todo badge can sit on the corner without nesting a
+      // button inside a button: the icon selects, the badge opens the board.
+      <div key={space.id} className="relative shrink-0">
+        <button
+          type="button"
+          onClick={() => onSelectSpace(space)}
+          aria-label={space.name}
+          title={t('baikal.railSpaceInfo', {
+            name: space.name,
+            terminals: space.terminals.length,
+            agents: inSpace.length,
+          })}
+          className={cn(
+            'grid h-8 w-8 place-items-center rounded-[6px] text-[10px] font-semibold text-black/70 transition',
+            spaceColour(space.colour).dot,
+            active ? 'ring-2 ring-white/45' : 'opacity-70 hover:opacity-100',
+          )}
+        >
+          {spaceInitial(space.name)}
+          {tone && (
+            <span
+              className={cn(
+                'absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-black/50',
+                TONE_DOT[tone],
+              )}
+            />
+          )}
+        </button>
+        {space.hasTodo && (
+          <button
+            type="button"
+            onClick={() => onOpenTodo(space)}
+            aria-label={t('baikal.todo.open')}
+            title={t('baikal.todo.open')}
+            className="absolute -bottom-0.5 -right-0.5 grid h-3.5 w-3.5 place-items-center rounded-full border border-black/50 bg-sky-500 text-white transition hover:bg-sky-400"
+          >
+            <TodoListIcon className="h-2.5 w-2.5" />
+          </button>
         )}
-      >
-        {spaceInitial(space.name)}
-        {tone && (
-          <span
-            className={cn(
-              'absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-black/50',
-              TONE_DOT[tone],
-            )}
-          />
-        )}
-      </button>
+      </div>
     );
   };
 

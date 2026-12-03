@@ -95,6 +95,56 @@ Terminal ⋯: open, open read-only, peek, move to another space, end program
 Space ⋯: rename, colour, forget. Forgetting drops only the name and colour;
 terminals keep running, and a space with no live terminal stops being listed.
 
+## TODO.md
+
+A space whose identity directory holds a `TODO.md` gets a checklist icon on its
+row (and a badge on its icon when the panel is collapsed). Clicking it opens the
+TODO strip at the top of the right panel, above the tab bar; the close button on
+its right edge puts it away, and the divider under it drags to resize (250 px to
+start, remembered per tile).
+
+Only **task list items** are tickets — prose, headings, code fences and ordinary
+bullets are not. The statuses come from the marker inside the brackets, so the
+file stays ordinary markdown for every other reader:
+
+| marker | status |
+|---|---|
+| `[ ]` | Open |
+| `[/]` | Doing |
+| `[!]` | Blocked |
+| `[>]` | Review |
+| `[x]` | Done |
+
+Anything else is shown as Open and left alone until you pick a status.
+
+**Editing.** Click a ticket's text to change it, click its chip to change the
+status, use `⋯` to send it to the attached terminal or delete it, and `+` (in
+the header or in a lane) to add one. The board shows two orders — status board
+or file order — and a filter; both are display-only and never reorder the file.
+
+**Saving.** Edits are local first and written after 300 ms of quiet (1500 ms
+ceiling), batched so a burst of typing is one write. Each write replaces only
+the marker and text bytes of the tickets it touches: prose, code fences, list
+styling, line endings and trailing spaces keep their bytes exactly. The file is
+replaced atomically, and an etag check stops a save that would overwrite an edit
+made elsewhere — the strip then shows *TODO.md changed on disk* and asks you to
+reload rather than merging guesses.
+
+**Sending.** `⋯ → Send to terminal` opens a dialog where the text can be edited
+before it goes to the active tab, with or without a trailing Enter. Sending goes
+over the existing attach socket and never writes `TODO.md`. It is disabled with
+no tab open, on a read-only tab, and while a terminal reconnects.
+
+**Security.** The browser never sends a path: the server resolves the space's
+identity directory from the core and reads `<dir>/TODO.md` through an `os.Root`
+anchored there, rejecting directories, symlinks, files over 64 MiB and invalid
+UTF-8. Parsing runs server-side in the vendored lutez WASM module, so a file this
+build cannot read is an error the board shows, never a blank list that invites a
+save.
+
+Design details, API shapes and the test matrix live in
+`docs/BAIKAL_TODO_PLAN.md`.
+
 ## `suwu hc`
 
 Baikal needs `herdr-core`. Suwu resolves it, in order:

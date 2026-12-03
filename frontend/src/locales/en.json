@@ -948,6 +948,9 @@
       "editTicket": "Edit ticket",
       "changeStatus": "Change status",
       "newTicket": "New ticket",
+      "createFile": "Create TODO.md",
+      "createFileHint": "Give this space a TODO.md to track its tickets.",
+
       "newTicketHint": "Add a ticket to TODO.md",
       "delete": "Delete ticket",
       "saving": "Saving\u2026",

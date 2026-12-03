@@ -295,7 +295,7 @@ func TestApplyTodoBatch(t *testing.T) {
 
 		res := srv.applyTodoBatch(dir, before.ETag, todomd.Ops{
 			Updates: []todomd.Update{{ID: items[0].ID, Status: statusPtr(todomd.StatusDoing)}},
-		})
+		}, false)
 		if res.status != http.StatusOK {
 			t.Fatalf("status %d: %s", res.status, res.message)
 		}
@@ -334,7 +334,7 @@ func TestApplyTodoBatch(t *testing.T) {
 
 		res := srv.applyTodoBatch(dir, before.ETag, todomd.Ops{
 			Updates: []todomd.Update{{ID: items[0].ID, Status: statusPtr(todomd.StatusDone)}},
-		})
+		}, false)
 		if res.status != http.StatusConflict {
 			t.Fatalf("status %d, want 409 (%s)", res.status, res.message)
 		}
@@ -356,9 +356,7 @@ func TestApplyTodoBatch(t *testing.T) {
 
 	t.Run("missing file", func(t *testing.T) {
 		srv := newServer()
-		res := srv.applyTodoBatch(t.TempDir(), "sha256:x", todomd.Ops{
-			Creates: []todomd.Create{{Text: "x"}},
-		})
+		res := srv.applyTodoBatch(t.TempDir(), "sha256:x", todomd.Ops{}, false)
 		if res.status != http.StatusNotFound {
 			t.Errorf("status %d, want 404", res.status)
 		}
@@ -377,13 +375,62 @@ func TestApplyTodoBatch(t *testing.T) {
 
 		res := srv.applyTodoBatch(dir, before.ETag, todomd.Ops{
 			Updates: []todomd.Update{{ID: items[0].ID, Text: strPtr("two\nlines")}},
-		})
+		}, false)
 		if res.status != http.StatusBadRequest {
 			t.Errorf("status %d (%s), want 400", res.status, res.message)
 		}
 		got, _ := os.ReadFile(filepath.Join(dir, "TODO.md"))
 		if string(got) != body {
 			t.Errorf("file changed on a rejected batch: %q", got)
+		}
+	})
+
+	t.Run("createFile makes an empty board", func(t *testing.T) {
+		dir := t.TempDir()
+		srv := newServer()
+		res := srv.applyTodoBatch(dir, "", todomd.Ops{}, true)
+		if res.status != http.StatusOK {
+			t.Fatalf("status %d: %s", res.status, res.message)
+		}
+		if !res.file.Exists {
+			t.Fatal("the file was not created")
+		}
+		got, err := os.ReadFile(filepath.Join(dir, "TODO.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(got) != "# TODO\n" {
+			t.Errorf("file = %q, want the heading", got)
+		}
+		if len(res.items) != 0 {
+			t.Errorf("items = %+v, want none", res.items)
+		}
+		// A second create must not rewrite it.
+		again := srv.applyTodoBatch(dir, res.file.ETag, todomd.Ops{}, true)
+		if again.status != http.StatusOK {
+			t.Fatalf("second create status %d: %s", again.status, again.message)
+		}
+		after, _ := os.ReadFile(filepath.Join(dir, "TODO.md"))
+		if string(after) != string(got) {
+			t.Errorf("second create rewrote the file: %q", after)
+		}
+	})
+
+	t.Run("creating a file that already exists is a no-op", func(t *testing.T) {
+		dir := t.TempDir()
+		write(t, dir, "- [ ] first\n")
+		srv := newServer()
+		before, err := readTodoAt(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res := srv.applyTodoBatch(dir, before.ETag, todomd.Ops{}, true)
+		if res.status != http.StatusOK {
+			t.Fatalf("status %d: %s", res.status, res.message)
+		}
+		got, _ := os.ReadFile(filepath.Join(dir, "TODO.md"))
+		if string(got) != "- [ ] first\n" {
+			t.Errorf("file = %q, want it untouched", got)
 		}
 	})
 
@@ -397,7 +444,7 @@ func TestApplyTodoBatch(t *testing.T) {
 		}
 		res := srv.applyTodoBatch(dir, before.ETag, todomd.Ops{
 			Creates: []todomd.Create{{Text: "second", Status: todomd.StatusDone}},
-		})
+		}, false)
 		if res.status != http.StatusOK {
 			t.Fatalf("status %d: %s", res.status, res.message)
 		}

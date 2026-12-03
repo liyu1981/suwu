@@ -4,3 +4,4 @@ TODO file for recording what's next for Suwu.
 - [x] move webgpu built in shadertoys to outside in suwu data dir
 - [x] use ipaslogo free avatars to create our built in free avatars
 - [x] backup user settings to server, in a secure way?
+- [x] release v0.1.21

@@ -15,9 +15,21 @@
 > the extension bridge (`EXTENSION_TILE_PLAN.md` §4.8a), so both sides store the
 > identical value.
 >
+> **Periodic sync (1.2.0):** before this, the server copy was read only when the
+> box was ticked — writes went up, nothing came down, so a phone and a desktop
+> with the same note open drifted apart. While the box is on, the tile now
+> re-reads the server record every 5 s (and immediately when the page becomes
+> visible or gains focus), merges it with what is on screen through the same
+> `mergeDocs` (newer edit per slot wins), adopts the result when it differs from
+> the screen, and writes it back when it differs from the server. The decision is
+> a pure function (`src/sync.js`, `planSync`) so it is unit-tested; the caret and
+> scroll are kept when the visible note is unchanged, so a remote edit to another
+> chip never interrupts typing. A failed poll is silent — the note is already
+> safe in this browser and the next tick retries.
+>
 > `examples/extension/note/`; the sections below are the design of record, with
 > the places where the build deliberately departed from the first draft called
-> out as **Changed**. `pnpm test:ext` (50 unit tests) plus a headless-Chromium
+> out as **Changed**. `pnpm test:ext` (70 unit tests) plus a headless-Chromium
 > integration pass (82 checks) cover the DOM-free modules and the wiring.
 > **Goal:** add the two things the note is actually missing — **checklists** and
 > **inline formatting** (bold / italic / underline / strikethrough / mono) —

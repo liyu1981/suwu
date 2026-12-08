@@ -30,12 +30,16 @@ import {
   emptyDoc,
   lineSpanOf,
   mergeDocs,
+  textOf,
   validate,
 } from "./model.js";
 import { createRenderer } from "./render.js";
 import { createStore } from "./store.js";
+import { planSync } from "./sync.js";
 
 const TICK_MS = 15000; // how often "Saved 2 min ago" re-reads the clock
+/** How often the server copy is re-read while the Server box is on. */
+const SYNC_MS = 5000;
 /** Local-only key holding the "server is the truth" preference. */
 const CLOUD_KEY = "cloud";
 const SAVE_DELAY = 250; // debounce before a write goes to the bridge
@@ -91,6 +95,8 @@ let lastSlots = [];
 let savedAt = 0;
 let errorText = "";
 let ticker = 0;
+let syncTimer = 0;
+let syncing = false;
 let ready = false;
 
 // ---------------------------------------------------------------- status
@@ -258,12 +264,29 @@ const sink = {
 
 // ------------------------------------------------- server-as-truth toggle
 
-/** Swap the live document (enabling the server copy can replace what is shown). */
+/**
+ * Swap the live document (a remote edit, or enabling the server copy can
+ * replace what is shown). The caret survives when the visible note is
+ * unchanged: a poll that picked up another device's edit must not yank the
+ * cursor out of the note being typed in.
+ */
 function replaceDoc(doc) {
+  const prev = editor;
+  const sameText = textOf(prev.note()) === textOf(doc.notes[doc.active]);
+  const start = sameText ? prev.sel.start : 0;
+  const end = sameText ? prev.sel.end : 0;
+  const scroll = sameText ? input.scrollTop : 0;
   editor = new Editor(doc, sink);
   lastSlots = doc.notes.map((note) => JSON.stringify(note));
   input.value = editor.text();
-  input.setSelectionRange(0, 0);
+  const len = input.value.length;
+  const from = Math.min(start, len);
+  const to = Math.min(end, len);
+  editor.setSelection(from, to);
+  input.setSelectionRange(from, to);
+  input.scrollTop = scroll;
+  editor.scroll = scroll;
+  renderer.setScroll(scroll);
   renderer.render(editor.doc);
   paintChrome();
   showStatus();
@@ -314,14 +337,71 @@ async function enableCloud(merge) {
   // One write settles both sides: the transport sends it to the server too.
   store.flush(next);
   ready = true;
+  startSync();
 }
 
 /** Turn it off: the browser copy is already current, so nothing is lost. */
 function disableCloud() {
   cloudOn = false;
+  stopSync();
   writeCloudPreference(false);
   showCloudState();
   store.flush(editor.doc);
+}
+
+// ----------------------------------------------------- periodic server sync
+
+/**
+ * One round of server sync: read the server copy, merge it with what is on
+ * screen (newer edit per slot, model.mergeDocs), then adopt the result and/or
+ * push it back.
+ *
+ * Without this the server copy is only read when the box is ticked, so an edit
+ * on a phone never reaches a desktop that already has the note open — the
+ * writes all go up, and nothing ever comes down. That is what the timer below
+ * fixes: both devices poll, both merge, and whichever side was newer wins its
+ * own slots.
+ */
+async function syncNow() {
+  if (!cloudOn || !ready || syncing) return;
+  syncing = true;
+  try {
+    const raw = await serverBridge.get(RECORD);
+    // The box may have been cleared while the request was in flight.
+    if (!cloudOn) return;
+    if (raw === MISSING) {
+      // No record on the server (deleted there, or the push after enabling
+      // never landed): make this browser's copy the record again.
+      await store.flush(editor.doc);
+      return;
+    }
+    const serverDoc = validate(raw);
+    if (!serverDoc) return; // Never overwrite a record we cannot read.
+    const plan = planSync(editor.doc, serverDoc);
+    if (plan.adopt) replaceDoc(plan.doc);
+    // One flush writes the browser cache and, while the box is on, the server.
+    if (plan.adopt || plan.push) await store.flush(plan.doc);
+  } catch {
+    // A failed poll is not a failed save: the note is safe in memory and in
+    // the browser's copy, and the next tick tries again. Flashing an error
+    // every time a phone loses signal would be noise, not information.
+  } finally {
+    syncing = false;
+  }
+}
+
+function startSync() {
+  stopSync();
+  if (!cloudOn || !ready) return;
+  syncTimer = window.setInterval(() => {
+    if (!document.hidden) syncNow();
+  }, SYNC_MS);
+}
+
+function stopSync() {
+  if (!syncTimer) return;
+  window.clearInterval(syncTimer);
+  syncTimer = 0;
 }
 
 function wireCloud() {
@@ -671,8 +751,15 @@ function wireChrome() {
   };
   window.addEventListener("pagehide", flush);
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) flush();
+    if (document.hidden) {
+      flush();
+      return;
+    }
+    // Back in view: the moment a phone or another window is most likely to be
+    // looking at a note the other device changed.
+    syncNow();
   });
+  window.addEventListener("focus", () => syncNow());
 }
 
 function wireLayout() {
@@ -715,12 +802,13 @@ function boot(doc) {
 store = createStore(transport, { delay: SAVE_DELAY, onSaved, onError });
 // Debug handle, like the shell's `window.__term`: a console (or a headless
 // check) can ask what the page loaded without guessing from the paint.
-window.__note = { doc: () => (editor ? editor.doc : null), cloud: () => cloudOn, transport };
+window.__note = { doc: () => (editor ? editor.doc : null), cloud: () => cloudOn, transport, sync: syncNow };
 readCloudPreference()
   .then(() => store.load())
   .then((doc) => {
     boot(doc || emptyDoc());
     showCloudState();
+    startSync();
     // The server had no record: this browser's notes are the first copy.
     if (seedServer) {
       seedServer = false;

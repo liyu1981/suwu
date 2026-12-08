@@ -108,6 +108,8 @@ func (s *Server) handleBaikalAPI(w http.ResponseWriter, r *http.Request) {
 		s.handleBaikalAssign(w, r)
 	case "/api/baikal/todo":
 		s.handleBaikalTodo(w, r)
+	case "/api/baikal/tabs":
+		s.handleBaikalTabs(w, r)
 	default:
 		http.NotFound(w, r)
 	}

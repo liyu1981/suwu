@@ -120,6 +120,8 @@ type Server struct {
 	todoStats *todoStatCache
 	// todoLocks serialises TODO.md read-parse-write per space.
 	todoLocks *todoWriteLocks
+	// baikalTabs holds the Baikal strip's pills, shared between browsers.
+	baikalTabs *baikalTabsStore
 	// todoParserMu guards the lazily compiled lutez parser and its first-error.
 	todoParserMu   sync.Mutex
 	todoParserInst *todomd.Parser
@@ -179,6 +181,7 @@ func New(cfg *auth.Config, assetsFS fs.FS, sessions *session.Manager, nl *notify
 		cfg:         cfg,
 		baikal:      newBaikalCores(),
 		todoStats:   newTodoStatCache(),
+		baikalTabs:  newBaikalTabsStore(dataDir),
 		todoLocks:   newTodoWriteLocks(),
 		assets:      assetsFS,
 		sessions:    sessions,

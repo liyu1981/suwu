@@ -9,7 +9,7 @@ import {
 import { DENSE_TILE_BG } from '../../store/appearance';
 import { useSidebarCollapse } from '../hooks/useSidebarCollapse';
 import { useVerticalSplit, type VerticalSplit } from './useVerticalSplit';
-import { postJson } from '../../lib/api';
+import { authFetch, postJson } from '../../lib/api';
 import { FONT_DEFAULT, clampFont } from '../../store/fonts';
 import {
   closeTab,
@@ -160,8 +160,8 @@ function BaikalWorkspace() {
   useEffect(() => {
     if (hydrated.current || !sessionReady) return;
     hydrated.current = true;
-    const restored = saved && saved.spaces && typeof saved.spaces === 'object' ? saved.spaces : {};
-    setSpaceTabs(restored);
+    // The pills come from the server (below): localStorage is per browser, so
+    // it was the wrong place for a list of terminals that live on the server.
     if (saved?.activeSpaceId) setActiveSpaceId(saved.activeSpaceId);
     // Which spaces have the strip open is a choice, so it travels with the
     // tabs and the active space rather than resetting on every reload or
@@ -172,8 +172,121 @@ function BaikalWorkspace() {
     }
   }, [saved, sessionReady]);
 
+  // ── the shared pill list ─────────────────────────────────────────────────
+  const savedRef = useRef(saved);
+  savedRef.current = saved;
+  const spaceTabsRef = useRef(spaceTabs);
+  spaceTabsRef.current = spaceTabs;
+  /** What the server last confirmed, so only a real edit is pushed. */
+  const syncedTabs = useRef('');
+  const tabsFetched = useRef(false);
+  const serverHasTabs = useRef(false);
+  const pushJson = useRef<string | null>(null);
+  const pushTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const tabsQuery = session ? `?session=${encodeURIComponent(session)}` : '';
+
+  const pushTabs = useCallback(() => {
+    const json = pushJson.current;
+    if (json === null) return;
+    pushJson.current = null;
+    if (pushTimer.current !== undefined) {
+      clearTimeout(pushTimer.current);
+      pushTimer.current = undefined;
+    }
+    void authFetch('/api/baikal/tabs', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+      keepalive: true,
+      body: JSON.stringify({ session: session ?? '', spaces: spaceTabsRef.current }),
+    })
+      .then((res) => {
+        if (res.ok) syncedTabs.current = json;
+      })
+      .catch(() => {
+        // Offline: keep the payload pending so the next change retries rather
+        // than silently believing the server has it.
+        pushJson.current = json;
+      });
+  }, [session]);
+
+  const schedulePush = useCallback(
+    (json: string) => {
+      pushJson.current = json;
+      if (pushTimer.current !== undefined) clearTimeout(pushTimer.current);
+      pushTimer.current = setTimeout(() => {
+        pushTimer.current = undefined;
+        pushTabs();
+      }, 300);
+    },
+    [pushTabs],
+  );
+
+  // Read the shared strips once the WM has answered. A server that has never
+  // stored this session (`exists: false`) is seeded from the local copy, so the
+  // first device to load after this feature ships carries its own strip over
+  // instead of showing an empty one — and a device with nothing to carry lets
+  // the next one seed instead.
+  useEffect(() => {
+    if (!sessionReady) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await authFetch(`/api/baikal/tabs${tabsQuery}`);
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as {
+          spaces?: Record<string, SpaceTabs>;
+          exists?: boolean;
+        };
+        if (cancelled) return;
+        const server = data.spaces && typeof data.spaces === 'object' ? data.spaces : {};
+        const local = savedRef.current?.spaces;
+        const next =
+          !data.exists && local && typeof local === 'object'
+            ? (local as Record<string, SpaceTabs>)
+            : server;
+        serverHasTabs.current = data.exists === true;
+        syncedTabs.current = JSON.stringify(next);
+        tabsFetched.current = true;
+        setSpaceTabs(next);
+      } catch {
+        // Offline: the local copy stays authoritative and nothing is pushed,
+        // so a network blip cannot overwrite the server with an empty strip.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionReady, tabsQuery]);
+
+  // Push only what changed, only after we know what the server had. An empty
+  // strip is not pushed until the server has stored something: a device that
+  // has no tabs must not beat a device that does to the first write.
+  useEffect(() => {
+    if (!tabsFetched.current) return;
+    const json = JSON.stringify(spaceTabs);
+    if (json === syncedTabs.current) return;
+    if (!serverHasTabs.current && Object.keys(spaceTabs).length === 0) return;
+    schedulePush(json);
+  }, [spaceTabs, schedulePush]);
+
+  // Leaving the page is a flush point; keepalive lets the last change ride out.
+  useEffect(() => {
+    const flush = () => {
+      if (pushJson.current !== null) pushTabs();
+    };
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, [pushTabs]);
+
   useEffect(() => {
     if (!hydrated.current) return;
+    // `spaces` stays in the local copy too: it is what the seed reads on a
+    // server that has never stored a strip, and what keeps the strip working
+    // while offline.
     report({
       activeSpaceId,
       spaces: spaceTabs,

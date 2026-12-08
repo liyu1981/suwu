@@ -87,6 +87,17 @@ frequent inputs, selection mode and reset — because an attached shell is a she
 The scrollbar is hidden: the wheel and the keyboard reach the scrollback, and a
 bar down the edge of a full-tile terminal is noise.
 
+**Sync.** The pills are stored on the server (`GET`/`POST /api/baikal/tabs`),
+not in the browser: every device is looking at the same terminals in the same
+herdr-core, so a terminal opened on your phone shows up on your laptop instead of
+living in that browser's `localStorage`. Each core session keeps its own list, so
+`?session=foo` tabs never appear in the default session, and a strip that has
+never been written is seeded from the local copy the first time a device loads —
+a device with nothing to carry does not push an empty list over a device that
+does. Last writer wins, written debounced (300 ms) and flushed on page unload.
+Which space you are looking at, and whether its TODO strip is open, stay per
+device: those are choices about where you are, not about what exists.
+
 ## Terminal and space actions
 
 Terminal ⋯: open, open read-only, peek, move to another space, end program

@@ -1,5 +1,6 @@
 TODO file for recording what's next for Suwu.
 
+- [x] bug: the opened terminals pills in the right side seems not display properly in mobile view and vise versa. in mobile view will not see terminals without agent (or may be not the first one); or in desktop view will not see the terminals in mobile view I created
 - [x] add an extra status for todo item: cancelled, which is similar to done, records the user's intent to not do it. in the final order should be after done, and in default status filter should not be ticked
 - [-] seems bug in switching space in baikal, the todo view is not refreshed corresponding to space
 - [x] baikal todo view should show cards in the order of: review, blocked, doing, open, and done (if turned on)

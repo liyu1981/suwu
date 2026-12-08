@@ -40,7 +40,9 @@ const item = (over = {}) => ({
 });
 
 // ── status vocabulary ────────────────────────────────────────────────────────
-assert.deepEqual([...TODO_STATUSES], ['open', 'doing', 'blocked', 'review', 'done']);
+// Display order: Review leads — `+` creates in Review and a new ticket is
+// written at the head of the file, so what you just added is what you see first.
+assert.deepEqual([...TODO_STATUSES], ['review', 'open', 'doing', 'blocked', 'done']);
 assert.equal(statusForMarker(' '), 'open');
 assert.equal(statusForMarker('/'), 'doing');
 assert.equal(statusForMarker('!'), 'blocked');
@@ -132,10 +134,11 @@ assert.deepEqual(
 // The fresh-board default: everything but done.
 const fresh = defaultStatuses();
 assert.deepEqual(
-  [...fresh].map((s) => s).sort(),
-  ['blocked', 'doing', 'open', 'review'],
-  'default = open + doing + blocked + review, done off',
+  [...fresh],
+  ['review', 'open', 'doing', 'blocked'],
+  'default = review + open + doing + blocked, done off',
 );
+assert.equal(fresh.has('review'), true, 'review is in the default and leads it');
 assert.equal(fresh.has('done'), false, 'done starts filtered out');
 assert.equal(fresh.size, 4);
 assert.deepEqual(

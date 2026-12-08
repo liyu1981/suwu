@@ -49,6 +49,8 @@ interface SpaceTabs {
 interface BaikalSessionState {
   activeSpaceId?: string;
   spaces?: Record<string, SpaceTabs>;
+  /** The space whose TODO strip is open; absent means the strip is closed. */
+  todoSpaceId?: string;
 }
 
 const EMPTY_SPACE_TABS: SpaceTabs = { tabs: [], activeId: '' };
@@ -158,12 +160,20 @@ function BaikalWorkspace() {
     const restored = saved && saved.spaces && typeof saved.spaces === 'object' ? saved.spaces : {};
     setSpaceTabs(restored);
     if (saved?.activeSpaceId) setActiveSpaceId(saved.activeSpaceId);
+    // Whether the strip is open — and for which space — is a choice, so it
+    // travels with the tabs and the active space rather than resetting on every
+    // reload or focus-mode iframe recreation.
+    if (typeof saved?.todoSpaceId === 'string') setTodoSpaceId(saved.todoSpaceId);
   }, [saved, sessionReady]);
 
   useEffect(() => {
     if (!hydrated.current) return;
-    report({ activeSpaceId, spaces: spaceTabs });
-  }, [activeSpaceId, spaceTabs, report]);
+    report({
+      activeSpaceId,
+      spaces: spaceTabs,
+      todoSpaceId: todoSpaceId ?? undefined,
+    });
+  }, [activeSpaceId, spaceTabs, todoSpaceId, report]);
 
   // The first space is selected when the snapshot arrives (or when the selected
   // one is gone: forgotten, or every terminal in it finished).

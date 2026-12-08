@@ -933,7 +933,7 @@
       "showAllStatuses": "\u663e\u793a\u5168\u90e8\u72b6\u6001",
 
       "viewToFile": "\u6587\u4ef6\u987a\u5e8f",
-      "viewByStatus": "\u5f85\u529e\u4f18\u5148",
+      "viewByStatus": "\u72b6\u6001\u987a\u5e8f",
       "loading": "\u6b63\u5728\u52a0\u8f7d TODO.md\u2026",
       "failed": "\u65e0\u6cd5\u52a0\u8f7d TODO.md",
       "retry": "\u91cd\u8bd5",

@@ -936,7 +936,7 @@
       "showAllStatuses": "Show all statuses",
 
       "viewToFile": "File order",
-      "viewByStatus": "Open first",
+      "viewByStatus": "Status order",
       "loading": "Loading TODO.md\u2026",
       "failed": "TODO.md could not be loaded",
       "retry": "Retry",

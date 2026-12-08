@@ -100,7 +100,9 @@ terminals keep running, and a space with no live terminal stops being listed.
 A space whose identity directory holds a `TODO.md` gets a checklist icon on its
 row (and a badge on its icon when the panel is collapsed). Clicking it opens the
 TODO strip at the top of the right panel, above the tab bar; the close button on
-its right edge puts it away, and the divider under it drags to resize — 290 px
+its right edge puts it away — and whether it is open, and for which space, is
+remembered with the tile's tabs and active space, so a reload restores the
+choice. The divider under it drags to resize — 290 px
 to start, with a floor that follows the measured header (and the conflict
 banner) plus the card's own minimum, so a full card always fits without a
 scrollbar whether the header is one line or two. Remembered per tile.
@@ -126,7 +128,7 @@ after it has been done. Tickets sit in a single row, left to right: a status is 
 chip on the card, never a column, and a list longer than the strip scrolls
 sideways under a thin scrollbar. The row shows two orders — open first, or file
 order — and a filter: a text match plus a `Status 4/5 ▾` multi-select that
-defaults to Open + Doing + Blocked + Review with Done off. Both are display-only
+defaults to Review + Open + Doing + Blocked with Done off. Both are display-only
 and never reorder the file. The header is one flex-wrapping row of two groups:
 identity and controls. A wide desktop tile puts them on a single line; a narrow
 one (the phone shell, a narrow pane) moves the controls onto a second line as a

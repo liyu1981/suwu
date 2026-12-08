@@ -159,6 +159,11 @@ never below the floor. The height is remembered per tile in `localStorage`
   - There is deliberately no breakpoint: the row count follows the tile's actual
     width, and the header is measured and fed to the height floor, so wrapping
     never costs a card its height.
+- **Open/close is remembered.** Whether the strip is open — and for which space —
+  is part of the tile's session state alongside the tabs and the active space,
+  so a reload or a focus-mode iframe recreation restores the choice instead of
+  starting closed. The `×` records "closed"; switching spaces hides the strip
+  until you come back to that space, which is remembered too.
 - **List**: one row of cards, left to right, in the selected order. Cards never
   wrap into columns; a list longer than the strip scrolls sideways under a thin
   scrollbar. A status is a chip on the card, never a column header — there are no
@@ -185,12 +190,13 @@ never below the floor. The height is remembered per tile in `localStorage`
   filter that is a **multi-select dropdown** (one `Status 4/5 ▾` button instead
   of five chips) — any combination such as Open + Doing + Blocked is valid, and
   **Show all statuses** is the escape hatch from an empty selection. The default
-  is **Open + Doing + Blocked + Review** with Done off, so the strip shows what
+  is **Review + Open + Doing + Blocked** with Done off, so the strip shows what
   is still in flight. An empty selection shows nothing rather than everything,
   and the choice persists per tile in localStorage.
 - **View order**: a toggle switches between:
-  - **Open first** (default): Open → Doing → Blocked → Review → Done, with file
-    order kept inside each status;
+  - **Status order** (default): Review → Open → Doing → Blocked → Done, with file
+    order kept inside each status — Review leads because `+` creates in Review
+    and a new ticket is written at the head of the file;
   - **File order**: exactly the order the tasks appear in `TODO.md`.
 
   Both are a flat row of cards; neither groups, and neither writes a reorder back
@@ -468,7 +474,7 @@ frontend/src/lib/baikalTodo.ts                    // pure model, labels, view or
 
 **Pure model** (`lib/baikalTodo.ts`), testable under Node:
 
-- `TodoStatus`, `TODO_STATUSES` in display order (Open→Done);
+- `TodoStatus`, `TODO_STATUSES` in display order (Review→Open→…→Done);
 - `statusLabelKey(status)`, `statusTone(status)`;
 - `filterTodos(items, {text, statuses})`; `defaultStatuses()` is the fresh
   board's filter (everything but Done), and an explicit empty set matches
@@ -544,7 +550,7 @@ baikal.todo.noTerminal       "Open a terminal tab first"
 baikal.todo.readOnlyTerminal "This tab is read-only"
 baikal.todo.terminalNotReady "The terminal is reconnecting"
 baikal.todo.status.*    labels for open/doing/blocked/review/done
-baikal.todo.viewByStatus "Open first"
+baikal.todo.viewByStatus "Status order"
 baikal.todo.viewToFile  "File order"
 ```
 
@@ -635,8 +641,8 @@ Server (`pkg/server`):
 
 Frontend (`frontend/scripts/check-baikal.mjs` or new check):
 
-- status mapping and labels; filter by text/status; open-first vs file-order
-  ordering; ordinal formatting; unknown marker fallback;
+- status mapping and labels; filter by text/status; status-order vs file-order
+  ordering, with Review leading; ordinal formatting; unknown marker fallback;
 - height clamp/reset helper: the floor follows the measured chrome
   (`todoHeightFloor`), drag bounds, persisted value, and the default-status
   filter;
@@ -656,7 +662,7 @@ Manual checklist:
    ticket with continuation/nested lines; only that item's lines disappear.
 5. Type repeatedly in one ticket then stop: exactly one POST/write occurs; the
    header shows Saving… then Saved. Same for flipping several statuses quickly.
-6. Switch between open-first and file order; neither writes a reorder. Drag
+6. Switch between status order and file order; neither writes a reorder. Drag
    the bottom divider, reload, and confirm the height is restored; focus the
    divider, nudge with arrows, Enter resets, and dragging below the floor (the
    measured header + 246) snaps back — a full card is never clipped, on a wide
@@ -703,13 +709,13 @@ because the icon only appears once `hasTodo` is in the snapshot.
    an unknown marker → shown as Open).
 2. **Deletion is in scope.** The card menu deletes the whole task item (first
    line + continuation/nested lines) after confirmation. Drag-reorder is out;
-   the view can be switched between open-first and file order, and neither
+   the view can be switched between status order and file order, and neither
    writes a reorder.
 3. **Drawer height** starts at **290 px**; the floor follows the measured
    chrome (header + conflict banner) + 246, so a full card always fits whether
    the header wraps or not; remembered per tile, arrows nudge it, Enter resets.
 4. **A new ticket starts in Review** (`+` writes `- [>]`), and the status
-   filter is a multi-select that defaults to Open + Doing + Blocked + Review
+   filter is a multi-select that defaults to Review + Open + Doing + Blocked
    with Done off; an empty selection shows nothing.
 5. **Send content** is the stored ticket text (inline markdown included), edited
    in the dialog; no plain-text toggle in v1.

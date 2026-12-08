@@ -1,5 +1,14 @@
 TODO file for recording what's next for Suwu.
 
+- [>] seems bug in switching space in baikal, the todo view is not refreshed corresponding to space
+- [ ] baikal todo view should show cards in the order of: review, blocked, doing, open, and done (if turned on)
+- [x] baikal todo view should remember user choice of open and close
+- [ ] a good markdown editor in extension
+- [ ] treesitter based LSP for goto refs and implementations in code editor
+- [ ] code editor should have expandable tree view, default collapsied 
+- [x] review shoud be in front of open caregory in the todo view in baikal
+- [ ] in mobile view, soft keyboard input, change it to a popup dialog for easier input
+- [ ] in mobile view dropbox no way to copy file path of an asset
 - [x] the next tile layout engine, to implement something like drag to resize position header bar in left/right/top/bottom
 - [x] move webgpu built in shadertoys to outside in suwu data dir
 - [x] use ipaslogo free avatars to create our built in free avatars

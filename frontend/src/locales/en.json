@@ -977,7 +977,8 @@
         "doing": "Doing",
         "blocked": "Blocked",
         "review": "Review",
-        "done": "Done"
+        "done": "Done",
+        "cancelled": "Cancelled"
       }
     },
     "unassigned": "Unassigned",

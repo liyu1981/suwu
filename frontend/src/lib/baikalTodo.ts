@@ -21,13 +21,20 @@ export interface TodoItem {
 }
 
 /** The five statuses, in display order: Open → Done. */
-export type TodoStatus = 'open' | 'doing' | 'blocked' | 'review' | 'done';
+export type TodoStatus = 'open' | 'doing' | 'blocked' | 'review' | 'done' | 'cancelled';
 
 // Display order: Review leads (because `+` creates in Review and a new ticket is
 // written at the head of the file), then the work still to be picked up, then
 // Open, then Done — so the left of the strip is what is waiting on you and the
 // right is what is finished.
-export const TODO_STATUSES: readonly TodoStatus[] = ['review', 'blocked', 'doing', 'open', 'done'];
+export const TODO_STATUSES: readonly TodoStatus[] = [
+  'review',
+  'blocked',
+  'doing',
+  'open',
+  'done',
+  'cancelled',
+];
 
 /** Display order the two view modes use. */
 export type TodoViewMode = 'status' | 'file';
@@ -60,6 +67,7 @@ export const TODO_STATUS_EMOJI: Record<TodoStatus, string> = {
   blocked: '⛔', // stopped by something
   review: '👀', // being looked at
   done: '✅', // ticked
+  cancelled: '❌', // struck off: the work is not going to happen
 };
 
 /** The note extension's ink, for anything a card draws on paper. */
@@ -74,10 +82,12 @@ export const TODO_PAPER_INK = '#26241d';
 export const TODO_CHIP_ON_PAPER = 'border border-black/15 text-[#26241d]';
 
 /**
- * The card papers, taken from the note extension's Post-it palette
- * (`examples/extension/note/src/style.css`): the same five soft, low-chroma
- * pastels, one per status, all carrying the same ink. A status is the card's
- * colour, so nothing on the card itself needs to be grey.
+ * The card papers: the note extension's five soft, low-chroma pastels
+ * (`examples/extension/note/src/style.css`) — yellow, blue, orange, pink and
+ * green — one per status, plus a warm grey for Cancelled, the single colour
+ * outside that palette: struck-off work is inert, and grey next to Done's green
+ * says so at a glance. Every card carries the same ink, so a status is the
+ * card's colour and nothing on it has to be grey to be readable.
  *
  * `dot` stays on the dark Baikal palette because it is drawn in the status
  * picker's menu, which floats over the tile rather than over paper.
@@ -108,6 +118,13 @@ export const TODO_STATUS_TONE: Record<TodoStatus, { dot: string; chip: string; p
     chip: TODO_CHIP_ON_PAPER,
     paper: 'bg-[#deecd4]', // green
   },
+  cancelled: {
+    dot: 'bg-slate-400',
+    chip: TODO_CHIP_ON_PAPER,
+    // The one card colour outside the note's five pastels: a warm grey for
+    // work that was struck off. Inert, and unmistakable next to Done's green.
+    paper: 'bg-[#e8e6e1]',
+  },
 };
 
 /** Maps a status to the tone above, falling back to open. */
@@ -127,6 +144,8 @@ export function statusForMarker(marker: string): TodoStatus {
     case 'x':
     case 'X':
       return 'done';
+    case '-':
+      return 'cancelled';
     default:
       return 'open';
   }
@@ -144,7 +163,9 @@ export function ticketNumber(ordinal: number): string {
  * filter is a multi-select, not a fixed list, and this is only what you get
  * before you touch it.
  */
-// Board order, every status except Done.
+// Board order minus the two terminal states: Done is finished work and
+// Cancelled is the intent not to do it, neither of which belongs in a list of
+// what is still open.
 export const TODO_STATUS_DEFAULT: readonly TodoStatus[] = ['review', 'blocked', 'doing', 'open'];
 
 /** A fresh status filter. */

@@ -42,7 +42,11 @@ const item = (over = {}) => ({
 // ── status vocabulary ────────────────────────────────────────────────────────
 // Display order: Review leads, then the work still waiting, then Open, then
 // Done at the far right where it only shows if you turn it on.
-assert.deepEqual([...TODO_STATUSES], ['review', 'blocked', 'doing', 'open', 'done']);
+assert.deepEqual(
+  [...TODO_STATUSES],
+  ['review', 'blocked', 'doing', 'open', 'done', 'cancelled'],
+  'cancelled sits after done: both are terminal, one is finished and one is not',
+);
 assert.equal(statusForMarker(' '), 'open');
 assert.equal(statusForMarker('/'), 'doing');
 assert.equal(statusForMarker('!'), 'blocked');
@@ -50,7 +54,8 @@ assert.equal(statusForMarker('>'), 'review');
 assert.equal(statusForMarker('x'), 'done');
 assert.equal(statusForMarker('X'), 'done');
 // Unknown markers display as Open and are never rewritten by the UI.
-assert.equal(statusForMarker('-'), 'open');
+// `[-]` is cancelled — GFM never emits it, so it comes from the line scan.
+assert.equal(statusForMarker('-'), 'cancelled');
 assert.equal(statusForMarker('z'), 'open');
 assert.equal(statusForMarker(''), 'open');
 
@@ -81,6 +86,7 @@ assert.equal(
 assert.equal(TODO_STATUS_EMOJI.open, '\u{1F532}');
 assert.equal(TODO_STATUS_EMOJI.done, '\u2705');
 assert.equal(TODO_STATUS_EMOJI.blocked, '\u26D4');
+assert.equal(TODO_STATUS_EMOJI.cancelled, '\u274C');
 assert.equal(TODO_STATUS_EMOJI.review, '\u{1F440}');
 assert.equal(TODO_STATUS_EMOJI.doing, '\u{1F504}');
 
@@ -136,15 +142,16 @@ const fresh = defaultStatuses();
 assert.deepEqual(
   [...fresh],
   ['review', 'blocked', 'doing', 'open'],
-  'default = board order minus done',
+  'default = board order minus the two terminal states',
 );
 assert.equal(fresh.has('review'), true, 'review is in the default and leads it');
 assert.equal(fresh.has('done'), false, 'done starts filtered out');
+assert.equal(fresh.has('cancelled'), false, 'cancelled starts filtered out');
 assert.equal(fresh.size, 4);
 assert.deepEqual(
   filterTodos(board, { statuses: defaultStatuses() }).map((i) => i.id),
   ['a', 'b', 'c'],
-  'the default hides done and keeps the rest',
+  'the default hides done and cancelled and keeps the rest',
 );
 assert.deepEqual(
   filterTodos(board, { text: 'v0', statuses: new Set(['done']) }).map((i) => i.id),

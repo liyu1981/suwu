@@ -53,7 +53,7 @@ Non-goals for v1:
 ## 2. Task syntax and statuses
 
 Use GFM task list items, which `lutez` recognises. Its
-`NodeTaskListItemMarker` exposes the raw marker byte; the feature uses five
+`NodeTaskListItemMarker` exposes the raw marker byte; the feature uses six
 statuses, so no new markdown syntax is invented:
 
 | source marker | status | board label |
@@ -63,9 +63,11 @@ statuses, so no new markdown syntax is invented:
 | `[!]` | `blocked` | Blocked |
 | `[>]` | `review` | Review |
 | `[x]` / `[X]` | `done` | Done |
+| `[-]` | `cancelled` | Cancelled |
 
-There is no Cancelled status. A marker outside this set (including `[-]`) is
-shown as Open and is not rewritten until the user chooses a status.
+GFM itself only emits `[ ]` and `[x]`; `[/]`, `[!]`, `[>]` and `[-]` come from
+the line scan, which accepts the whole set. A marker outside it is shown as Open
+and is not rewritten until the user chooses a status.
 
 Rules:
 
@@ -135,7 +137,7 @@ never below the floor. The height is remembered per tile in `localStorage`
 
 ```
 ┌ Baikal ──────────────────────────────────── space: suwu-dev ─────────────┐
-│  ☰ suwu-dev  TODO.md  7 tickets  [filter…] [Status 4/5 ▾] [FILE ORDER] [+] [×] │
+│  ☰ suwu-dev  TODO.md  7 tickets  [filter…] [Status 4/6 ▾] [FILE ORDER] [+] [×] │
 │  ┌ #05 ─────┐ ┌ #02 ─────┐ ┌ #07 ─────┐ ┌ #01 ─────┐ ┌ #03 ─────┐      │
 │  │ Write …  │ │ Fix …    │ │ Waiting… │ │ Tag v0.2 │ │ Rename … │  →     │
 │  │ [OPEN]   │ │ [DOING]  │ │[BLOCKED] │ │ [DONE]   │ │[REVIEW]  │ scroll │
@@ -189,17 +191,18 @@ never below the floor. The height is remembered per tile in `localStorage`
   whole task item — its first line plus any continuation/nested lines in the
   item's raw span — and leaves surrounding text alone.
 - **Filter**: a case-insensitive substring over ticket text, plus a status
-  filter that is a **multi-select dropdown** (one `Status 4/5 ▾` button instead
-  of five chips) — any combination such as Open + Doing + Blocked is valid, and
+  filter that is a **multi-select dropdown** (one `Status 4/6 ▾` button instead
+  of six chips) — any combination such as Open + Doing + Blocked is valid, and
   **Show all statuses** is the escape hatch from an empty selection. The default
-  is **Review + Blocked + Doing + Open** with Done off, so the strip shows what
-  is still in flight. An empty selection shows nothing rather than everything,
-  and the choice persists per tile in localStorage.
+  is **Review + Blocked + Doing + Open**, with Done and Cancelled off, so the
+  strip shows what is still in flight. An empty selection shows nothing rather
+  than everything, and the choice persists per tile in localStorage.
 - **View order**: a toggle switches between:
-  - **Status order** (default): Review → Blocked → Doing → Open → Done, with file
-    order kept inside each status — Review leads because `+` creates in Review
-    and a new ticket is written at the head of the file, and Done sits at the
-    far right where it only appears when you turn it on;
+  - **Status order** (default): Review → Blocked → Doing → Open → Done →
+    Cancelled, with file order kept inside each status — Review leads because
+    `+` creates in Review and a new ticket is written at the head of the file,
+    while Done and Cancelled sit at the far right and only appear when you turn
+    them on;
   - **File order**: exactly the order the tasks appear in `TODO.md`.
 
   Both are a flat row of cards; neither groups, and neither writes a reorder back
@@ -707,9 +710,9 @@ because the icon only appears once `hasTodo` is in the snapshot.
 
 ## 8. Resolved decisions
 
-1. **Statuses** are plain **Open / Doing / Blocked / Review / Done**. Review is
-   useful and stays; Cancelled is not part of the vocabulary (`[-]` behaves as
-   an unknown marker → shown as Open).
+1. **Statuses** are plain **Open / Doing / Blocked / Review / Done / Cancelled**.
+   Review is useful and stays; Cancelled is a second terminal state — `[-]`, the
+   intent not to do the work — placed after Done and left unticked by default.
 2. **Deletion is in scope.** The card menu deletes the whole task item (first
    line + continuation/nested lines) after confirmation. Drag-reorder is out;
    the view can be switched between status order and file order, and neither
@@ -718,7 +721,7 @@ because the icon only appears once `hasTodo` is in the snapshot.
    chrome (header + conflict banner) + 246, so a full card always fits whether
    the header wraps or not; remembered per tile, arrows nudge it, Enter resets.
 4. **A new ticket starts in Review** (`+` writes `- [>]`), and the status
-   filter is a multi-select that defaults to Review + Blocked + Doing + Open
-   with Done off; an empty selection shows nothing.
+   filter is a multi-select that defaults to Review + Blocked + Doing + Open,
+   with Done and Cancelled off; an empty selection shows nothing.
 5. **Send content** is the stored ticket text (inline markdown included), edited
    in the dialog; no plain-text toggle in v1.

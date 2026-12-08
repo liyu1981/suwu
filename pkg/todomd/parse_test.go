@@ -76,25 +76,42 @@ Some prose that is not a ticket.
 
 // An unknown marker is shown as Open and keeps its byte, so an editor round
 // trip never rewrites a status the user did not choose.
-func TestExtractUnknownMarker(t *testing.T) {
+// `[-]` is Cancelled: GFM only produces `[ ]` and `[x]`, so the wider
+// vocabulary comes from the line scan, which accepts the whole set.
+func TestExtractCancelledMarker(t *testing.T) {
 	p := newTestParser(t)
 	md := "- [-] cancelled-ish\n- [z] not a marker\n- [ ] plain\n"
 	items, err := p.Tasks(context.Background(), []byte(md))
 	if err != nil {
 		t.Fatalf("Tasks: %v", err)
 	}
-	// `[z]` is not a task-list marker in GFM, so only the other two are tasks.
+	// `[z]` is not a task-list marker, so only the other two are tasks.
 	if len(items) != 2 {
 		t.Fatalf("got %d items, want 2: %+v", len(items), items)
 	}
-	if items[0].Marker != '-' || items[0].Status != StatusOpen {
-		t.Errorf("marker %q status %s, want '-' open", items[0].Marker, items[0].Status)
+	if items[0].Marker != '-' || items[0].Status != StatusCancelled {
+		t.Errorf("marker %q status %s, want '-' cancelled", items[0].Marker, items[0].Status)
 	}
 	if items[0].Text != "cancelled-ish" {
 		t.Errorf("text = %q", items[0].Text)
 	}
 	if items[1].Status != StatusOpen {
 		t.Errorf("second status = %s, want open", items[1].Status)
+	}
+}
+
+// A cancelled ticket round-trips: the marker is written back and re-read.
+func TestCancelledRoundTrip(t *testing.T) {
+	p := newTestParser(t)
+	md := "- [ ] keep\n"
+	items := parse(t, p, md)
+	out := apply(t, p, md, Ops{Updates: []Update{{ID: items[0].ID, Status: stat(StatusCancelled)}}})
+	if out != "- [-] keep\n" {
+		t.Fatalf("got %q", out)
+	}
+	again := parse(t, p, out)
+	if len(again) != 1 || again[0].Status != StatusCancelled {
+		t.Fatalf("re-read = %+v, want one cancelled ticket", again)
 	}
 }
 

@@ -974,7 +974,8 @@
         "doing": "\u8fdb\u884c\u4e2d",
         "blocked": "\u53d7\u963b",
         "review": "\u5f85\u8bc4\u5ba1",
-        "done": "\u5b8c\u6210"
+        "done": "\u5b8c\u6210",
+        "cancelled": "\u5df2\u53d6\u6d88"
       }
     },
     "unassigned": "未分组",

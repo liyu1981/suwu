@@ -1,5 +1,6 @@
 TODO file for recording what's next for Suwu.
 
+- [x] add an extra status for todo item: cancelled, which is similar to done, records the user's intent to not do it. in the final order should be after done, and in default status filter should not be ticked
 - [>] seems bug in switching space in baikal, the todo view is not refreshed corresponding to space
 - [x] baikal todo view should show cards in the order of: review, blocked, doing, open, and done (if turned on)
 - [x] baikal todo view should remember user choice of open and close

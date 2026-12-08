@@ -15,25 +15,31 @@ import (
 type Status string
 
 const (
-	StatusOpen    Status = "open"
-	StatusDoing   Status = "doing"
-	StatusBlocked Status = "blocked"
-	StatusReview  Status = "review"
-	StatusDone    Status = "done"
+	StatusOpen      Status = "open"
+	StatusDoing     Status = "doing"
+	StatusBlocked   Status = "blocked"
+	StatusReview    Status = "review"
+	StatusDone      Status = "done"
+	StatusCancelled Status = "cancelled"
 )
 
-// Statuses is the board order: lanes run Open → Done, and the view-order
-// toggle reads the same list.
-var Statuses = []Status{StatusOpen, StatusDoing, StatusBlocked, StatusReview, StatusDone}
+// Statuses is the board order, matching TODO_STATUSES in the frontend:
+// Review leads, Done is near the end, and Cancelled sits after it — a terminal
+// state like Done, but recording the intent not to do the work. The view-order
+// toggle and the default filter read the same list.
+var Statuses = []Status{
+	StatusReview, StatusBlocked, StatusDoing, StatusOpen, StatusDone, StatusCancelled,
+}
 
 // markerFor is the byte a status writes inside `[ ]`. Statuses not listed here
 // would fall back to StatusOpen, so the mapping is exhaustive on purpose.
 var markerFor = map[Status]byte{
-	StatusOpen:    ' ',
-	StatusDoing:   '/',
-	StatusBlocked: '!',
-	StatusReview:  '>',
-	StatusDone:    'x',
+	StatusOpen:      ' ',
+	StatusDoing:     '/',
+	StatusBlocked:   '!',
+	StatusReview:    '>',
+	StatusDone:      'x',
+	StatusCancelled: '-',
 }
 
 // MarkerByte returns the file byte for a status. Unknown statuses write an
@@ -45,8 +51,9 @@ func (s Status) MarkerByte() byte {
 	return ' '
 }
 
-// statusFor maps a marker byte back to a status. Anything outside the
-// vocabulary (including `[-]`) is shown as Open and is left alone until the
+// statusFor maps a marker byte back to a status. `[-]` is Cancelled — GFM does
+// not produce it, so it only comes from the line scan, which accepts the whole
+// vocabulary. Any other marker is shown as Open and is left alone until the
 // user picks a status.
 func statusFor(marker byte) Status {
 	switch marker {
@@ -56,6 +63,8 @@ func statusFor(marker byte) Status {
 		return StatusBlocked
 	case '>':
 		return StatusReview
+	case '-':
+		return StatusCancelled
 	case 'x', 'X':
 		return StatusDone
 	default:

@@ -119,18 +119,19 @@ file stays ordinary markdown for every other reader:
 | `[!]` | Blocked |
 | `[>]` | Review |
 | `[x]` | Done |
+| `[-]` | Cancelled |
 
-Anything else is shown as Open and left alone until you pick a status.
+Any other marker is shown as Open and left alone until you pick a status.
 
 **Editing.** Click a ticket's text to change it, click its chip to change the
 status, use `⋯` to send it to the attached terminal or delete it, and `+` in the
 header to add one — a new ticket lands in **Review**, because work is recorded
 after it has been done. Tickets sit in a single row, left to right: a status is a
 chip on the card, never a column, and a list longer than the strip scrolls
-sideways under a thin scrollbar. The row shows two orders — open first, or file
-order — and a filter: a text match plus a `Status 4/5 ▾` multi-select that
-defaults to Review + Blocked + Doing + Open with Done off. Both are display-only
-and never reorder the file. The header is one flex-wrapping row of two groups:
+sideways under a thin scrollbar. The row shows two orders — status order, or
+file order — and a filter: a text match plus a `Status 4/6 ▾` multi-select that
+defaults to Review + Blocked + Doing + Open, with Done and Cancelled off. Both
+are display-only and never reorder the file. The header is one flex-wrapping row of two groups:
 identity and controls. A wide desktop tile puts them on a single line; a narrow
 one (the phone shell, a narrow pane) moves the controls onto a second line as a
 unit, so the filter, status filter, order, `+` and close always travel together.

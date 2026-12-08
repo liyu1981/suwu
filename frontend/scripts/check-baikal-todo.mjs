@@ -40,9 +40,9 @@ const item = (over = {}) => ({
 });
 
 // ── status vocabulary ────────────────────────────────────────────────────────
-// Display order: Review leads — `+` creates in Review and a new ticket is
-// written at the head of the file, so what you just added is what you see first.
-assert.deepEqual([...TODO_STATUSES], ['review', 'open', 'doing', 'blocked', 'done']);
+// Display order: Review leads, then the work still waiting, then Open, then
+// Done at the far right where it only shows if you turn it on.
+assert.deepEqual([...TODO_STATUSES], ['review', 'blocked', 'doing', 'open', 'done']);
 assert.equal(statusForMarker(' '), 'open');
 assert.equal(statusForMarker('/'), 'doing');
 assert.equal(statusForMarker('!'), 'blocked');
@@ -135,8 +135,8 @@ assert.deepEqual(
 const fresh = defaultStatuses();
 assert.deepEqual(
   [...fresh],
-  ['review', 'open', 'doing', 'blocked'],
-  'default = review + open + doing + blocked, done off',
+  ['review', 'blocked', 'doing', 'open'],
+  'default = board order minus done',
 );
 assert.equal(fresh.has('review'), true, 'review is in the default and leads it');
 assert.equal(fresh.has('done'), false, 'done starts filtered out');
@@ -172,8 +172,8 @@ assert.deepEqual(
 );
 assert.deepEqual(
   orderTodos(shuffled, 'status').map((i) => i.id),
-  ['open1', 'open2', 'doing1', 'done1'],
-  'status order groups by board order and keeps file order inside a group',
+  ['doing1', 'open1', 'open2', 'done1'],
+  'status order follows the board order and keeps file order inside a group',
 );
 assert.deepEqual(
   orderTodos([], 'status'),

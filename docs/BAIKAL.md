@@ -128,7 +128,7 @@ after it has been done. Tickets sit in a single row, left to right: a status is 
 chip on the card, never a column, and a list longer than the strip scrolls
 sideways under a thin scrollbar. The row shows two orders — open first, or file
 order — and a filter: a text match plus a `Status 4/5 ▾` multi-select that
-defaults to Review + Open + Doing + Blocked with Done off. Both are display-only
+defaults to Review + Blocked + Doing + Open with Done off. Both are display-only
 and never reorder the file. The header is one flex-wrapping row of two groups:
 identity and controls. A wide desktop tile puts them on a single line; a narrow
 one (the phone shell, a narrow pane) moves the controls onto a second line as a

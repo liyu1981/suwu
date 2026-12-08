@@ -23,9 +23,11 @@ export interface TodoItem {
 /** The five statuses, in display order: Open → Done. */
 export type TodoStatus = 'open' | 'doing' | 'blocked' | 'review' | 'done';
 
-// Display order: Review leads, because `+` creates in Review and a new ticket
-// is written at the head of the file — what you just added is what you see first.
-export const TODO_STATUSES: readonly TodoStatus[] = ['review', 'open', 'doing', 'blocked', 'done'];
+// Display order: Review leads (because `+` creates in Review and a new ticket is
+// written at the head of the file), then the work still to be picked up, then
+// Open, then Done — so the left of the strip is what is waiting on you and the
+// right is what is finished.
+export const TODO_STATUSES: readonly TodoStatus[] = ['review', 'blocked', 'doing', 'open', 'done'];
 
 /** Display order the two view modes use. */
 export type TodoViewMode = 'status' | 'file';
@@ -142,7 +144,8 @@ export function ticketNumber(ordinal: number): string {
  * filter is a multi-select, not a fixed list, and this is only what you get
  * before you touch it.
  */
-export const TODO_STATUS_DEFAULT: readonly TodoStatus[] = ['review', 'open', 'doing', 'blocked'];
+// Board order, every status except Done.
+export const TODO_STATUS_DEFAULT: readonly TodoStatus[] = ['review', 'blocked', 'doing', 'open'];
 
 /** A fresh status filter. */
 export function defaultStatuses(): Set<TodoStatus> {

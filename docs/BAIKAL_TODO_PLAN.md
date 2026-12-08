@@ -190,13 +190,14 @@ never below the floor. The height is remembered per tile in `localStorage`
   filter that is a **multi-select dropdown** (one `Status 4/5 ▾` button instead
   of five chips) — any combination such as Open + Doing + Blocked is valid, and
   **Show all statuses** is the escape hatch from an empty selection. The default
-  is **Review + Open + Doing + Blocked** with Done off, so the strip shows what
+  is **Review + Blocked + Doing + Open** with Done off, so the strip shows what
   is still in flight. An empty selection shows nothing rather than everything,
   and the choice persists per tile in localStorage.
 - **View order**: a toggle switches between:
-  - **Status order** (default): Review → Open → Doing → Blocked → Done, with file
+  - **Status order** (default): Review → Blocked → Doing → Open → Done, with file
     order kept inside each status — Review leads because `+` creates in Review
-    and a new ticket is written at the head of the file;
+    and a new ticket is written at the head of the file, and Done sits at the
+    far right where it only appears when you turn it on;
   - **File order**: exactly the order the tasks appear in `TODO.md`.
 
   Both are a flat row of cards; neither groups, and neither writes a reorder back
@@ -474,7 +475,7 @@ frontend/src/lib/baikalTodo.ts                    // pure model, labels, view or
 
 **Pure model** (`lib/baikalTodo.ts`), testable under Node:
 
-- `TodoStatus`, `TODO_STATUSES` in display order (Review→Open→…→Done);
+- `TodoStatus`, `TODO_STATUSES` in display order (Review→Blocked→Doing→Open→Done);
 - `statusLabelKey(status)`, `statusTone(status)`;
 - `filterTodos(items, {text, statuses})`; `defaultStatuses()` is the fresh
   board's filter (everything but Done), and an explicit empty set matches
@@ -715,7 +716,7 @@ because the icon only appears once `hasTodo` is in the snapshot.
    chrome (header + conflict banner) + 246, so a full card always fits whether
    the header wraps or not; remembered per tile, arrows nudge it, Enter resets.
 4. **A new ticket starts in Review** (`+` writes `- [>]`), and the status
-   filter is a multi-select that defaults to Review + Open + Doing + Blocked
+   filter is a multi-select that defaults to Review + Blocked + Doing + Open
    with Done off; an empty selection shows nothing.
 5. **Send content** is the stored ticket text (inline markdown included), edited
    in the dialog; no plain-text toggle in v1.

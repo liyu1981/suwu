@@ -16,6 +16,7 @@ import {
   TrashIcon,
 } from '../components/icons';
 import { fetchToken } from '../lib/api';
+import { hostedByMobileShell, isTouchFirst } from '../lib/mobile';
 import { dropboxZoomAtom } from '../store/zoom';
 import { DENSE_TILE_BG } from '../store/appearance';
 import { ImageLightbox } from '../components/dropbox/ImageLightbox';
@@ -238,6 +239,13 @@ export default function DropboxPage() {
   // The image currently shown in the lightbox, if any.
   const [lightboxImage, setLightboxImage] = useState<{ path: string; name: string } | null>(null);
   const [revealPath, setRevealPath] = useState<string | null>(null);
+  // The row actions (copy path, delete) reveal on hover, and a phone has no
+  // hover — so in the phone shell, or on any coarse pointer, they were simply
+  // never reachable. Show them outright there and keep the reveal for a mouse.
+  const touch = hostedByMobileShell() || isTouchFirst();
+  const rowAction = touch
+    ? 'text-white/50 transition hover:bg-white/10'
+    : 'text-white/30 opacity-0 transition group-hover:opacity-100 hover:bg-white/10';
   const containerRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -587,7 +595,7 @@ export default function DropboxPage() {
                               e.stopPropagation();
                               handleCopyPath(entry.path);
                             }}
-                            className="grid h-5 w-5 place-items-center rounded text-white/30 opacity-0 transition hover:bg-white/10 hover:text-white group-hover:opacity-100"
+                            className={`grid h-5 w-5 place-items-center rounded ${rowAction} hover:text-white`}
                             title={t('dropbox.copyPath')}
                           >
                             {copiedPath === entry.path ? (
@@ -602,7 +610,7 @@ export default function DropboxPage() {
                               e.stopPropagation();
                               handleDelete(entry.name);
                             }}
-                            className="grid h-5 w-5 place-items-center rounded text-white/30 opacity-0 transition hover:bg-white/10 hover:text-red-400 group-hover:opacity-100"
+                            className={`grid h-5 w-5 place-items-center rounded ${rowAction} hover:text-red-400`}
                             title={t('dropbox.delete')}
                           >
                             <TrashIcon className="h-3 w-3" />

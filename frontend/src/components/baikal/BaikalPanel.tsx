@@ -49,8 +49,9 @@ interface SpaceTabs {
 interface BaikalSessionState {
   activeSpaceId?: string;
   spaces?: Record<string, SpaceTabs>;
-  /** The space whose TODO strip is open; absent means the strip is closed. */
-  todoSpaceId?: string;
+  /** Spaces whose TODO strip is open — tracked one by one, so A can be open
+   *  while B is closed and both survive a switch between them. */
+  todoSpaces?: string[];
 }
 
 const EMPTY_SPACE_TABS: SpaceTabs = { tabs: [], activeId: '' };
@@ -112,7 +113,7 @@ function BaikalWorkspace() {
   const termRef = useRef<BaikalTermHandle>(null);
   const [readyTerminal, setReadyTerminal] = useState<string | null>(null);
   /** The space whose TODO.md board is open, or null when the drawer is closed. */
-  const [todoSpaceId, setTodoSpaceId] = useState<string | null>(null);
+  const [openTodos, setOpenTodos] = useState<ReadonlySet<string>>(() => new Set());
 
   const sidebar = useSidebarCollapse('baikal');
   /** True inside the phone shell (or on a touch-first device): the expanded
@@ -135,10 +136,12 @@ function BaikalWorkspace() {
   const activeTab = active.tabs.find((tab) => tab.id === active.activeId);
   // The drawer belongs to the selected space: choosing another one closes it,
   // so a board is never left open showing a directory you navigated away from.
-  const todoSpace =
-    todoSpaceId && todoSpaceId === activeSpaceId
-      ? (orderedSpaces.find((space) => space.id === todoSpaceId) ?? null)
-      : null;
+  // The board follows the selected space, and only if that space was left open:
+  // switching to a1 shows A's tickets, to b1 shows nothing if B was closed, and
+  // to b2 shows B's if it was left open.
+  const todoSpace = openTodos.has(activeSpaceId)
+    ? (orderedSpaces.find((space) => space.id === activeSpaceId) ?? null)
+    : null;
   // Sending needs a live, writable terminal: no tab, an observer tab, or a
   // socket that is still connecting all disable the action, each with its own
   // reason so the menu can say which.
@@ -160,10 +163,13 @@ function BaikalWorkspace() {
     const restored = saved && saved.spaces && typeof saved.spaces === 'object' ? saved.spaces : {};
     setSpaceTabs(restored);
     if (saved?.activeSpaceId) setActiveSpaceId(saved.activeSpaceId);
-    // Whether the strip is open — and for which space — is a choice, so it
-    // travels with the tabs and the active space rather than resetting on every
-    // reload or focus-mode iframe recreation.
-    if (typeof saved?.todoSpaceId === 'string') setTodoSpaceId(saved.todoSpaceId);
+    // Which spaces have the strip open is a choice, so it travels with the
+    // tabs and the active space rather than resetting on every reload or
+    // focus-mode iframe recreation. An id that is not a string is dropped: this
+    // is user-supplied storage, not a schema.
+    if (Array.isArray(saved?.todoSpaces)) {
+      setOpenTodos(new Set(saved.todoSpaces.filter((id) => typeof id === 'string')));
+    }
   }, [saved, sessionReady]);
 
   useEffect(() => {
@@ -171,9 +177,9 @@ function BaikalWorkspace() {
     report({
       activeSpaceId,
       spaces: spaceTabs,
-      todoSpaceId: todoSpaceId ?? undefined,
+      todoSpaces: [...openTodos],
     });
-  }, [activeSpaceId, spaceTabs, todoSpaceId, report]);
+  }, [activeSpaceId, spaceTabs, openTodos, report]);
 
   // The first space is selected when the snapshot arrives (or when the selected
   // one is gone: forgotten, or every terminal in it finished).
@@ -263,17 +269,27 @@ function BaikalWorkspace() {
     [collapseForMobile],
   );
 
-  /** Select a space and open its TODO.md board above the tab bar. */
+  /** Select a space and open its TODO.md board above the tab bar. Opening one
+   *  space's board never closes another's: each space keeps its own choice. */
   const openTodo = useCallback(
     (space: BaikalSpace) => {
       setActiveSpaceId(space.id);
-      setTodoSpaceId(space.id);
+      setOpenTodos((prev) => new Set(prev).add(space.id));
       collapseForMobile();
     },
     [collapseForMobile],
   );
 
-  const closeTodo = useCallback(() => setTodoSpaceId(null), []);
+  /** Close the board of the space that is on screen — the only one showing. */
+  const closeTodo = useCallback(() => {
+    const closing = activeSpaceId;
+    setOpenTodos((prev) => {
+      if (!prev.has(closing)) return prev;
+      const next = new Set(prev);
+      next.delete(closing);
+      return next;
+    });
+  }, [activeSpaceId]);
 
   /** Create an empty TODO.md for a space that has none, then show its icon. */
   const createTodo = useCallback(

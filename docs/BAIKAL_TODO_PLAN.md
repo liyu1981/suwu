@@ -159,11 +159,13 @@ never below the floor. The height is remembered per tile in `localStorage`
   - There is deliberately no breakpoint: the row count follows the tile's actual
     width, and the header is measured and fed to the height floor, so wrapping
     never costs a card its height.
-- **Open/close is remembered.** Whether the strip is open — and for which space —
-  is part of the tile's session state alongside the tabs and the active space,
-  so a reload or a focus-mode iframe recreation restores the choice instead of
-  starting closed. The `×` records "closed"; switching spaces hides the strip
-  until you come back to that space, which is remembered too.
+- **Open/close is remembered, per space.** The set of spaces that have the strip
+  open travels with the tile's session state alongside the tabs and the active
+  space, so a reload or a focus-mode iframe recreation restores the choice
+  instead of starting closed. Each space keeps its own switch: leave A open and B
+  closed and `a1` shows A's tickets while `b1` shows nothing; leave both open and
+  each terminal shows its own space's board. The `×` closes only the space on
+  screen — never someone else's.
 - **List**: one row of cards, left to right, in the selected order. Cards never
   wrap into columns; a list longer than the strip scrolls sideways under a thin
   scrollbar. A status is a chip on the card, never a column header — there are no

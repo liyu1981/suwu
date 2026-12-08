@@ -100,9 +100,10 @@ terminals keep running, and a space with no live terminal stops being listed.
 A space whose identity directory holds a `TODO.md` gets a checklist icon on its
 row (and a badge on its icon when the panel is collapsed). Clicking it opens the
 TODO strip at the top of the right panel, above the tab bar; the close button on
-its right edge puts it away — and whether it is open, and for which space, is
-remembered with the tile's tabs and active space, so a reload restores the
-choice. The divider under it drags to resize — 290 px
+its right edge puts it away — and *which* spaces have it open is remembered with
+the tile's tabs and active space, one switch per space: A open and B closed means
+`a1` shows A's tickets while `b1` shows nothing, independently of each other. The
+divider under it drags to resize — 290 px
 to start, with a floor that follows the measured header (and the conflict
 banner) plus the card's own minimum, so a full card always fits without a
 scrollbar whether the header is one line or two. Remembered per tile.

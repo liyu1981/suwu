@@ -1,7 +1,7 @@
 TODO file for recording what's next for Suwu.
 
 - [>] seems bug in switching space in baikal, the todo view is not refreshed corresponding to space
-- [ ] baikal todo view should show cards in the order of: review, blocked, doing, open, and done (if turned on)
+- [x] baikal todo view should show cards in the order of: review, blocked, doing, open, and done (if turned on)
 - [x] baikal todo view should remember user choice of open and close
 - [ ] a good markdown editor in extension
 - [ ] treesitter based LSP for goto refs and implementations in code editor

@@ -16,6 +16,7 @@ When creating a new release version:
 - **Never commit unprompted.** After staging changes, always ask the user for permission before running `git commit`.
 - **Exception:** When the user explicitly says "git commit changes", you are permitted to commit once without further confirmation. After that commit, return to requiring permission for subsequent commits.
 - Do not batch or chain commits without asking each time.
+- **A commit covers the whole working tree, not just my changes.** When asked to commit, stage the user's hand-edited files in the same commit: `TODO.md` is their live task list (it changes while a session runs, often through the Baikal TODO strip), and other files they edit by hand — `scripts/deploy-dev.sh`, for example. Leaving them dirty makes the commit look incomplete and invites a second one. `.env` files remain the only exception (see *Environment Files*).
 
 ### Co-Authored-By
 

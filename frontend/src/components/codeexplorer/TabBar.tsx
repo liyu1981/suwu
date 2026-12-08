@@ -10,6 +10,8 @@ interface TabBarProps {
   onClose: (id: string) => void;
   onOpen: () => void;
   onSearch: () => void;
+  treeOpen: boolean;
+  onToggleTree: () => void;
 }
 
 const iconBtn =
@@ -24,11 +26,36 @@ export function TabBar({
   onClose,
   onOpen,
   onSearch,
+  treeOpen,
+  onToggleTree,
 }: TabBarProps) {
   const { t } = useTranslation();
 
   return (
     <div className="flex h-9 shrink-0 items-center gap-1 border-b border-white/5 bg-black/20 pr-1">
+      <button
+        type="button"
+        onClick={onToggleTree}
+        aria-pressed={treeOpen}
+        aria-label={t('codeExplorer.tree')}
+        title={t('codeExplorer.tree')}
+        className={`${iconBtn} ml-1`}
+      >
+        {/* A panel with a left column: the tree's home. */}
+        <svg
+          className="h-3.5 w-3.5"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5" />
+          <path d="M6 2.75v10.5" />
+          <path d="M3.5 5.5h1M3.5 8h1M3.5 10.5h1" />
+        </svg>
+      </button>
       <button
         type="button"
         onClick={onSearch}

@@ -6,7 +6,7 @@ TODO file for recording what's next for Suwu.
 - [x] baikal todo view should remember user choice of open and close
 - [ ] a good markdown editor in extension
 - [ ] treesitter based LSP for goto refs and implementations in code editor
-- [ ] code editor should have expandable tree view, default collapsied 
+- [x] code editor should have expandable tree view, default collapsied 
 - [x] review shoud be in front of open caregory in the todo view in baikal
 - [x] in mobile view, soft keyboard input, change it to a popup dialog for easier input, the original place then replace to be a trigger, also add mouse scroll up and scroll down btn
 - [x] in mobile view dropbox no way to copy file path of an asset

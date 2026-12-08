@@ -73,6 +73,8 @@ export interface CodeExplorerSessionState {
   /** Saved (on-disk) tabs to reopen; unsaved buffers are never persisted. */
   tabs: Array<{ path: string; ranges?: Array<{ start: number; end: number }> }>;
   activePath?: string;
+  /** Whether the file tree is open; absent means collapsed, the default. */
+  treeOpen?: boolean;
 }
 
 export interface RestHelperSessionState {

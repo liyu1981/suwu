@@ -1,10 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAtomValue } from 'jotai';
 import { useTileSessionState } from '../CommonTileContainer';
+import { FileTree } from './FileTree';
 import { OpenFileDialog } from './OpenFileDialog';
 import { SearchOccurrencesDialog } from './SearchOccurrencesDialog';
 import { useOccurrenceSearch } from './useOccurrenceSearch';
+import { Toast } from '../Toast';
 import { StatusBar } from './StatusBar';
 import { TabBar } from './TabBar';
 import { parseFileSpecs } from './spec';
@@ -34,7 +36,22 @@ export function CodeExplorer() {
     [saved],
   );
 
-  const explorer = useCodeExplorer(initialSpecs, restoreSpecs);
+  // The file tree opens collapsed and remembers the choice with the tabs, so a
+  // reload comes back the way it was left rather than always folded.
+  const [treeOpen, setTreeOpen] = useState(false);
+  const treeHydrated = useRef(false);
+  useEffect(() => {
+    // Once: the WM also stores what we report, so re-hydrating on every update
+    // would revert a toggle the user had just made.
+    if (treeHydrated.current || !saved) return;
+    treeHydrated.current = true;
+    if (typeof saved.treeOpen === 'boolean') setTreeOpen(saved.treeOpen);
+  }, [saved]);
+  // A refused file (a binary) is reported here rather than opening a tab.
+  const [notice, setNotice] = useState<{ id: number; message: string } | null>(null);
+  const noticeId = useRef(0);
+
+  const explorer = useCodeExplorer(initialSpecs, restoreSpecs, treeOpen);
   const search = useOccurrenceSearch(explorer.searchSelection);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [homeDir, setHomeDir] = useState<string | null>(null);
@@ -55,6 +72,26 @@ export function CodeExplorer() {
       .catch(() => {});
   }, [tileDefaultDir]);
 
+  useEffect(() => {
+    if (!notice) return;
+    const id = setTimeout(() => setNotice(null), 2000);
+    return () => clearTimeout(id);
+  }, [notice]);
+
+  // Double-click in the tree: open the file, or say why it will not open. The
+  // refusal is `openPath`'s, so a binary never becomes a buffer of mojibake.
+  const openFromTree = useCallback(
+    (path: string) =>
+      explorer.openPath(path, undefined, true, { refuseBinary: true }).then((result) => {
+        if (result.refused && result.reason) {
+          noticeId.current += 1;
+          setNotice({ id: noticeId.current, message: result.reason });
+        }
+        return result;
+      }),
+    [explorer],
+  );
+
   const activeTab = explorer.tabs.find((tab) => tab.id === explorer.activeId) ?? null;
   const activeError = explorer.activeId ? explorer.errors[explorer.activeId] : undefined;
   const anyDirty = Object.values(explorer.dirty).some(Boolean);
@@ -66,6 +103,11 @@ export function CodeExplorer() {
     const idx = path.lastIndexOf('/');
     return idx <= 0 ? '/' : path.slice(0, idx);
   }, [activeTab?.path]);
+
+  // The tree's root is the tile's default directory, then home. Deliberately
+  // not the active file's folder: that would make the root jump every time a
+  // file in another directory is opened.
+  const treeRoot = tileDefaultDir ?? homeDir;
 
   // Search starts in the active file's directory, then the tile default
   // directory, then home.
@@ -91,6 +133,8 @@ export function CodeExplorer() {
         onClose={explorer.closeTab}
         onOpen={() => setDialogOpen(true)}
         onSearch={openSearch}
+        treeOpen={treeOpen}
+        onToggleTree={() => setTreeOpen((value) => !value)}
       />
 
       {(activeError || activeTab?.readOnly) && (
@@ -108,20 +152,30 @@ export function CodeExplorer() {
         </div>
       )}
 
-      <div className="relative min-h-0 flex-1 bg-transparent">
-        <div ref={explorer.containerRef} className="absolute inset-0" />
-        {explorer.tabs.length === 0 && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/40">
-            <span className="text-sm">{t('codeExplorer.noFiles')}</span>
-            <button
-              type="button"
-              onClick={() => setDialogOpen(true)}
-              className="glass-btn rounded-md bg-white/10 px-3 py-1.5 text-xs text-white/80 transition hover:bg-white/15"
-            >
-              {t('codeExplorer.openFile')}
-            </button>
-          </div>
+      <div className="flex min-h-0 flex-1">
+        {treeOpen && (
+          <FileTree
+            rootDir={treeRoot}
+            activePath={activeTab?.path ?? null}
+            onOpenFile={openFromTree}
+          />
         )}
+
+        <div className="relative min-h-0 flex-1 bg-transparent">
+          <div ref={explorer.containerRef} className="absolute inset-0" />
+          {explorer.tabs.length === 0 && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white/40">
+              <span className="text-sm">{t('codeExplorer.noFiles')}</span>
+              <button
+                type="button"
+                onClick={() => setDialogOpen(true)}
+                className="glass-btn rounded-md bg-white/10 px-3 py-1.5 text-xs text-white/80 transition hover:bg-white/15"
+              >
+                {t('codeExplorer.openFile')}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       {search.hasSearch && (
@@ -155,11 +209,13 @@ export function CodeExplorer() {
         onReload={() => explorer.reload()}
       />
 
+      {notice && <Toast key={notice.id} message={notice.message} />}
+
       {dialogOpen && (
         <OpenFileDialog
           defaultDir={activeDir ?? tileDefaultDir}
           onClose={() => setDialogOpen(false)}
-          onOpenFile={(path) => void explorer.openPath(path)}
+          onOpenFile={openFromTree}
           onNewFile={explorer.openNewFile}
         />
       )}

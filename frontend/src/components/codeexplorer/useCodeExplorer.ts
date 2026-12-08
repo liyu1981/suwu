@@ -38,6 +38,22 @@ function newTabId(): string {
   return `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 }
 
+export interface OpenPathOptions {
+  /**
+   * Refuse a binary file instead of opening a read-only tab that can only show
+   * an error. A file tree uses this: double-clicking a PNG should say so, not
+   * open a buffer full of mojibake.
+   */
+  refuseBinary?: boolean;
+}
+
+export interface OpenPathResult {
+  /** True when nothing was opened and no tab was created. */
+  refused: boolean;
+  /** Why it was refused, already translated, for the caller's message. */
+  reason?: string;
+}
+
 export interface CodeExplorer {
   containerRef: React.RefObject<HTMLDivElement | null>;
   tabs: CodeTab[];
@@ -57,7 +73,12 @@ export interface CodeExplorer {
   closeTab: (id: string) => void;
   save: (id?: string) => void;
   reload: (id?: string) => void;
-  openPath: (path: string, ranges?: HighlightRange[]) => Promise<void>;
+  openPath: (
+    path: string,
+    ranges?: HighlightRange[],
+    activateOnLoad?: boolean,
+    options?: OpenPathOptions,
+  ) => Promise<OpenPathResult>;
   openNewFile: (path: string) => void;
 }
 
@@ -69,6 +90,8 @@ export interface CodeExplorer {
 export function useCodeExplorer(
   initialSpecs: CodeFileSpec[],
   restoreSpecs: CodeFileSpec[],
+  /** The file tree's open state, reported back with the tabs. */
+  treeOpen = false,
 ): CodeExplorer {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
@@ -102,7 +125,7 @@ export function useCodeExplorer(
   const viewStates = useRef(new Map<string, monaco.editor.ICodeEditorViewState | null>());
   const decorationIds = useRef(new Map<string, string[]>());
   const revealed = useRef(new Set<string>());
-  const pendingPaths = useRef(new Map<string, Promise<void>>());
+  const pendingPaths = useRef(new Map<string, Promise<OpenPathResult>>());
   const savingTabs = useRef(new Set<string>());
 
   const report = useReportTileState();
@@ -138,17 +161,22 @@ export function useCodeExplorer(
   }, []);
 
   const openPath = useCallback(
-    async (rawPath: string, ranges?: HighlightRange[], activateOnLoad = true) => {
+    async (
+      rawPath: string,
+      ranges?: HighlightRange[],
+      activateOnLoad = true,
+      options?: OpenPathOptions,
+    ): Promise<OpenPathResult> => {
       rawPath = normalizeCodePath(rawPath);
       const existing = tabsRef.current.find((tab) => tab.path === rawPath);
       if (existing) {
         if (activateOnLoad) activate(existing.id);
-        return;
+        return { refused: false };
       }
       const pending = pendingPaths.current.get(rawPath);
       if (pending) return pending;
 
-      const loading = (async () => {
+      const loading = (async (): Promise<OpenPathResult> => {
         try {
           const id = newTabId();
           const language = languageForPath(rawPath);
@@ -156,6 +184,7 @@ export function useCodeExplorer(
           let readOnly = false;
           let mtimeMs: number | null = null;
           let error: string | undefined;
+          let refused: OpenPathResult | undefined;
 
           try {
             const res = await authFetch(`/api/file?path=${encodeURIComponent(rawPath)}`, {
@@ -172,8 +201,13 @@ export function useCodeExplorer(
               readOnly = true;
               error = i18n.t('codeExplorer.tooLarge');
             } else if (looksBinary(bytes)) {
-              readOnly = true;
-              error = i18n.t('codeExplorer.binary');
+              if (options?.refuseBinary) {
+                const name = rawPath.split('/').pop() ?? rawPath;
+                refused = { refused: true, reason: i18n.t('codeExplorer.binaryFile', { name }) };
+              } else {
+                readOnly = true;
+                error = i18n.t('codeExplorer.binary');
+              }
             } else {
               content = new TextDecoder().decode(bytes);
             }
@@ -182,7 +216,11 @@ export function useCodeExplorer(
             readOnly = true;
           }
 
-          if (!mounted.current) return;
+          // Nothing to show and the caller wants to be told instead: leave the
+          // editor untouched rather than opening a buffer of mojibake.
+          if (refused) return refused;
+
+          if (!mounted.current) return { refused: false };
           const model = monaco.editor.createModel(content, language, monaco.Uri.file(rawPath));
           const tab: CodeTab = {
             id,
@@ -202,6 +240,7 @@ export function useCodeExplorer(
           setTabs(tabsRef.current);
           if (error) setErrors((prev) => ({ ...prev, [id]: error }));
           if (activateOnLoad) activate(id);
+          return { refused: false };
         } finally {
           pendingPaths.current.delete(rawPath);
         }
@@ -535,9 +574,10 @@ export function useCodeExplorer(
         .filter((tab) => !tab.isNew)
         .map((tab) => ({ path: tab.path, ranges: tab.ranges.length > 0 ? tab.ranges : undefined })),
       activePath: tabs.find((tab) => tab.id === activeId && !tab.isNew)?.path,
+      treeOpen,
     };
     report(state as unknown as Record<string, unknown>);
-  }, [tabs, activeId, report]);
+  }, [tabs, activeId, treeOpen, report]);
 
   // Warn before leaving with unsaved changes.
   const anyDirty = Object.values(dirty).some(Boolean);

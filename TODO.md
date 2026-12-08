@@ -8,7 +8,7 @@ TODO file for recording what's next for Suwu.
 - [ ] treesitter based LSP for goto refs and implementations in code editor
 - [ ] code editor should have expandable tree view, default collapsied 
 - [x] review shoud be in front of open caregory in the todo view in baikal
-- [ ] in mobile view, soft keyboard input, change it to a popup dialog for easier input
+- [x] in mobile view, soft keyboard input, change it to a popup dialog for easier input, the original place then replace to be a trigger, also add mouse scroll up and scroll down btn
 - [x] in mobile view dropbox no way to copy file path of an asset
 - [x] the next tile layout engine, to implement something like drag to resize position header bar in left/right/top/bottom
 - [x] move webgpu built in shadertoys to outside in suwu data dir

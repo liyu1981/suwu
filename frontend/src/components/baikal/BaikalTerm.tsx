@@ -10,6 +10,7 @@ import { fetchToken } from '../../lib/api';
 import { chunkInput } from '../../lib/wsChunks';
 import { buildPayload } from '../../lib/termInput';
 import { isTouchFirst } from '../../lib/mobile';
+import { wheelSequence, type SoftWheelDir } from '../../lib/termSoftKeys';
 import { Toast } from '../Toast';
 import { TermToolbar } from '../term/TermToolbar';
 import { SoftInputPanel } from '../term/SoftInputPanel';
@@ -228,6 +229,23 @@ export function BaikalTerm({
       term?.input(bytes);
     },
     [term],
+  );
+
+  // One wheel notch, exactly as xterm treats a real wheel: to the application
+  // when it asked for mouse reporting (a TUI like vim or htop), otherwise into
+  // xterm's own scrollback — which is what a plain shell needs.
+  const scrollWheel = useCallback(
+    (direction: SoftWheelDir) => {
+      const active = term;
+      if (!active) return;
+      if (active.modes.mouseTrackingMode !== 'none') {
+        const buffer = active.buffer.active;
+        sendBytes(wheelSequence(direction, buffer.cursorX + 1, buffer.cursorY + 1));
+        return;
+      }
+      active.scrollPages(direction === 'up' ? -1 : 1);
+    },
+    [sendBytes, term],
   );
 
   const retry = useCallback(() => {
@@ -466,6 +484,7 @@ export function BaikalTerm({
         applicationCursorKeys={applicationCursorKeys}
         onSendText={(text) => insert({ text }, true)}
         onSendKeys={sendBytes}
+        onScrollWheel={scrollWheel}
         onCollapse={() => {
           setSoftInputOpen(false);
           term?.focus();

@@ -917,7 +917,12 @@
     "pageDown": "PgDn",
     "esc": "Esc",
     "enter": "Enter",
-    "collapse": "Hide the input panel"
+    "collapse": "Hide the input panel",
+    "dialogTitle": "Terminal input",
+    "hint": "Enter sends \u00b7 Shift+Enter adds a line",
+    "cancel": "Cancel",
+    "scrollUp": "Scroll\u2191",
+    "scrollDown": "Scroll\u2193"
   },
   "resthelper": {
     "toggleSidebar": "History and collections panel"

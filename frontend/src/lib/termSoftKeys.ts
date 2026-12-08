@@ -40,6 +40,27 @@ export const TAB_SEQUENCE = '\t';
 export const PAGE_UP_SEQUENCE = '\u001b[5~';
 export const PAGE_DOWN_SEQUENCE = '\u001b[6~';
 
+/** Which way a scroll button moves the wheel. */
+export type SoftWheelDir = 'up' | 'down';
+
+/** SGR 1006 wheel buttons: 64 is wheel-up, 65 wheel-down. */
+const WHEEL_BUTTON: Record<SoftWheelDir, number> = { up: 64, down: 65 };
+
+/**
+ * The bytes a mouse wheel sends: `ESC [ < button ; col ; row M`, with 1-based
+ * cell coordinates.
+ *
+ * Only an application that asked for mouse reporting understands these, which is
+ * why the caller checks `term.modes.mouseTrackingMode` first and falls back to
+ * scrolling xterm's own viewport — exactly what a real wheel does when the
+ * application is not tracking the mouse.
+ */
+export function wheelSequence(direction: SoftWheelDir, col: number, row: number): string {
+  const cell = Math.max(1, Math.trunc(col));
+  const line = Math.max(1, Math.trunc(row));
+  return `\u001b[<${WHEEL_BUTTON[direction]};${cell};${line}M`;
+}
+
 /**
  * What to send for the panel's text box: the text untouched, or null when there
  * is nothing to send. Whitespace-only input is still sent — `  ` followed by

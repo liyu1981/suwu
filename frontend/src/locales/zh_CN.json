@@ -914,7 +914,12 @@
     "pageDown": "下一页",
     "esc": "Esc",
     "enter": "Enter",
-    "collapse": "收起输入面板"
+    "collapse": "收起输入面板",
+    "dialogTitle": "终端输入",
+    "hint": "回车发送 · Shift+回车换行",
+    "cancel": "取消",
+    "scrollUp": "上滚",
+    "scrollDown": "下滚"
   },
   "resthelper": {
     "toggleSidebar": "历史与集合面板"

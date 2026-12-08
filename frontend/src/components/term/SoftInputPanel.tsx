@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SoftInputBar, SoftInputIcon } from './SoftInputBar';
+import type { SoftWheelDir } from '../../lib/termSoftKeys';
 
 /**
  * The soft-input panel and its toggle, shared by the two tiles that host a
@@ -23,6 +24,7 @@ export interface SoftInputPanelProps {
   applicationCursorKeys: boolean;
   onSendText: (text: string) => void;
   onSendKeys: (bytes: string) => void;
+  onScrollWheel: (direction: SoftWheelDir) => void;
   onCollapse: () => void;
 }
 
@@ -38,6 +40,7 @@ export function SoftInputPanel({
   applicationCursorKeys,
   onSendText,
   onSendKeys,
+  onScrollWheel,
   onCollapse,
 }: SoftInputPanelProps) {
   const rowRef = useRef<HTMLDivElement>(null);
@@ -63,6 +66,7 @@ export function SoftInputPanel({
           applicationCursorKeys={applicationCursorKeys}
           onSendText={onSendText}
           onSendKeys={onSendKeys}
+          onScrollWheel={onScrollWheel}
           onCollapse={onCollapse}
         />
       </div>

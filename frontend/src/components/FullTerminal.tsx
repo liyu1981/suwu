@@ -14,6 +14,7 @@ import { useInputRecorder } from './hooks/useInputRecorder';
 import { CommonTileContainer } from './CommonTileContainer';
 import { TermToolbar } from './term/TermToolbar';
 import { SoftInputPanel } from './term/SoftInputPanel';
+import { wheelSequence, type SoftWheelDir } from '../lib/termSoftKeys';
 import { isTouchFirst } from '../lib/mobile';
 import { Toast } from './Toast';
 import { paneIdFromLocation } from '../lib/pane';
@@ -105,6 +106,22 @@ export default function FullTerminal() {
       return true;
     },
     [showToast, status, t, term],
+  );
+
+  // One wheel notch, exactly as xterm treats a real wheel: to the application
+  // when it asked for mouse reporting, otherwise into xterm's own scrollback.
+  const scrollWheel = useCallback(
+    (direction: SoftWheelDir) => {
+      const active = term;
+      if (!active) return;
+      if (active.modes.mouseTrackingMode !== 'none') {
+        const buffer = active.buffer.active;
+        sendChord(wheelSequence(direction, buffer.cursorX + 1, buffer.cursorY + 1));
+        return;
+      }
+      active.scrollPages(direction === 'up' ? -1 : 1);
+    },
+    [sendChord, term],
   );
 
   const insertInput = useCallback(
@@ -239,6 +256,7 @@ export default function FullTerminal() {
           applicationCursorKeys={applicationCursorKeys}
           onSendText={(text) => insertInput({ text }, true)}
           onSendKeys={sendChord}
+          onScrollWheel={scrollWheel}
           onCollapse={() => {
             setSoftInputOpen(false);
             term?.focus();

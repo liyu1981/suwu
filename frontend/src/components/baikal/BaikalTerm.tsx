@@ -68,6 +68,13 @@ type ConnState = 'connecting' | 'ready' | 'closed';
  */
 const HISTORY_LINES = 600;
 
+/**
+ * Quiet period after the last parsed write that ends the post-replay bottom
+ * pin below. Long enough to cover the gaps between the replay's frames, short
+ * enough that a user scrolling up right after a reattach is not fought.
+ */
+const REPLAY_PIN_QUIET_MS = 250;
+
 const encoder = new TextEncoder();
 
 /**
@@ -390,14 +397,31 @@ export function BaikalTerm({
       ws.send(JSON.stringify({ type: 'resize', cols, rows }));
     });
 
+    // The attach replays the core's scrollback as a burst of binary frames, and
+    // xterm parses writes asynchronously: if the pane refits mid-stream (the
+    // mobile keyboard and `--vvh` settle after the tile comes back) the viewport
+    // can settle on a replayed line, and the tab reads as "the last half of the
+    // previous screen" until a tap snaps it back. Re-pin the viewport to the
+    // cursor while the replay is still arriving; a quiet gap means it is over,
+    // and from then on the user's own scrolling is never fought.
+    let quietTimer: number | undefined;
+    const writeDisposable = term.onWriteParsed(() => {
+      if (current.disposed) return;
+      term.scrollToBottom();
+      window.clearTimeout(quietTimer);
+      quietTimer = window.setTimeout(() => writeDisposable.dispose(), REPLAY_PIN_QUIET_MS);
+    });
+
     return () => {
       current.disposed = true;
+      window.clearTimeout(quietTimer);
       for (const timer of current.timers) {
         window.clearTimeout(timer);
         window.clearInterval(timer);
       }
       dataDisposable.dispose();
       resizeDisposable.dispose();
+      writeDisposable.dispose();
       const ws = current.ws;
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: 'close' }));

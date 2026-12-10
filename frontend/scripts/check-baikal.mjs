@@ -255,6 +255,11 @@ assert.ok(
 // agent writes, so the panel mounts only the tab on screen and the attach asks
 // the core for a scrollback replay instead.
 assert.match(termSource, /history: String\(HISTORY_LINES\)/, 'the attach replays the core scrollback');
+// The replay lands as a burst of async-parsed frames; without a re-pin the
+// viewport can settle on a replayed line (a mid-screen prompt after returning
+// to the tab), so the attach keeps the cursor at the bottom while it streams.
+assert.match(termSource, /term\.onWriteParsed/, 'the replay re-pins the viewport to the cursor');
+assert.match(termSource, /term\.scrollToBottom\(\)/, 'the replay re-pin scrolls to the bottom');
 assert.match(
   termSource, /softInput=\{[\s\S]*?touchFirst/,
   'the toggle rides in the shared toolbar, on touch devices only',

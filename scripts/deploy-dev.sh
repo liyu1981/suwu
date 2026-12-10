@@ -1,6 +1,6 @@
-cd suwu-dev
+cd ~/suwu-dev
 pnpm build
-cd ..
+cd -
 suwu daemon stop
 cp ~/suwu-dev/suwu ~/.local/bin/
 suwu daemon start

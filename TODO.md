@@ -1,6 +1,7 @@
 TODO file for recording what's next for Suwu.
 
-- [/] allow one key to copy the full text in plain in the current term tile
+- [x] in mobile view the popo input dialog in baikal, the current enter to send behavior needs to cbange to: enter will normally add new line. and user will click the send btn for sending. also mobile view need no ctrl + enter to add new line
+- [x] allow one key to copy the full text in plain in the current term tile
 - [>] forward https://github.com/pithings/wland wayland display to web
 - [x] note extension, when enabled server sync, should have periodical sync with server so that mobile and desktop view (across device) can sync, currently as I observed not.
 - [x] bug: the opened terminals pills in the right side seems not display properly in mobile view and vise versa. in mobile view will not see terminals without agent (or may be not the first one); or in desktop view will not see the terminals in mobile view I created

@@ -216,6 +216,25 @@ for (const leak of ['onDetached', 'onSize', 'visible']) {
 assert.match(termSource, /onDetachedRef\.current\?\.\(terminal\)/, 'detach must go through the ref');
 assert.match(termSource, /onSizeRef\.current\?\./, 'size reports must go through the ref');
 
+// ── the send dialog's Enter policy ───────────────────────────────────────
+// On a phone the ticket box has no Enter shortcut at all — the soft keyboard's
+// Enter must stay a newline while editing prose, so sending happens only
+// through the buttons. Desktop keeps Ctrl/Cmd+Enter.
+const sendDialogSource = readFileSync(
+  new URL('../src/components/baikal/TodoSendDialog.tsx', import.meta.url),
+  'utf8',
+);
+assert.match(
+  sendDialogSource,
+  /if \(touchFirst\) return;/,
+  'the send dialog drops every Enter shortcut on touch devices',
+);
+assert.match(
+  sendDialogSource,
+  /hostedByMobileShell\(\) \|\| isTouchFirst\(\)/,
+  'the send dialog uses the same touch test as the panel',
+);
+
 // ── a transparent grid must be declared as such ─────────────────────────
 // Both tiles render xterm over the tile's own background, i.e. with
 // `background: '#00000000'`. xterm's WebGL atlas only drops the alpha of a

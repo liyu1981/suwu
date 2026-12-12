@@ -1,5 +1,7 @@
 TODO file for recording what's next for Suwu.
 
+- [/] allow one key to copy the full text in plain in the current term tile
+- [>] forward https://github.com/pithings/wland wayland display to web
 - [x] note extension, when enabled server sync, should have periodical sync with server so that mobile and desktop view (across device) can sync, currently as I observed not.
 - [x] bug: the opened terminals pills in the right side seems not display properly in mobile view and vise versa. in mobile view will not see terminals without agent (or may be not the first one); or in desktop view will not see the terminals in mobile view I created
 - [x] add an extra status for todo item: cancelled, which is similar to done, records the user's intent to not do it. in the final order should be after done, and in default status filter should not be ticked

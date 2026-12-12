@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import type { Terminal } from '@xterm/xterm';
 import { useSetAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
+import { termBufferText } from '../../lib/termBuffer';
 import { cn } from '@/lib/utils';
 import {
   makeSnippet,
@@ -11,7 +12,14 @@ import {
   type TermSnippet,
 } from '../../lib/termSnippets';
 import { termSnippetsAtom } from '../../store/termSnippets';
-import { CloseIcon, CopyIcon, KeyCommandIcon, RefreshIcon, SnippetIcon } from '../icons';
+import {
+  CloseIcon,
+  CopyAllIcon,
+  CopyIcon,
+  KeyCommandIcon,
+  RefreshIcon,
+  SnippetIcon,
+} from '../icons';
 import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
 import { useTermCopy } from '../hooks/useTermCopy';
 import { KeyChordMenu } from './KeyChordMenu';
@@ -185,6 +193,23 @@ export function TermToolbar({
     sendBytes('reset\r');
   }, [onReset, sendBytes, term]);
 
+  // "Copy all": the whole buffer — every scrollback line plus the visible
+  // screen — as plain text. A clipboard failure (insecure context, denied
+  // permission) is ignored, the same policy the selection copy follows.
+  const copyAll = useCallback(() => {
+    if (!term) return;
+    const buf = term.buffer.active;
+    const text = termBufferText((index) => buf.getLine(index), buf.length - 1);
+    if (!text) {
+      notice?.(t('terminal.copyAllEmpty'));
+      return;
+    }
+    void navigator.clipboard.writeText(text).then(() => {
+      notice?.(t('terminal.copied'));
+      focusTerminal();
+    });
+  }, [focusTerminal, notice, t, term]);
+
   return (
     <>
       {softInput && (
@@ -251,6 +276,15 @@ export function TermToolbar({
             : t('terminal.cacheEmpty')}
         </button>
       )}
+      <button
+        type="button"
+        onClick={copyAll}
+        className={TOOL_BTN}
+        title={t('terminal.copyAll')}
+        aria-label={t('terminal.copyAll')}
+      >
+        <CopyAllIcon className="h-3 w-3" />
+      </button>
       <button
         type="button"
         onClick={toggleSelectionMode}

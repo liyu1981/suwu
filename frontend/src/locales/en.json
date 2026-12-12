@@ -289,6 +289,8 @@
     "cacheEmpty": "No text selected yet",
     "cachePreview": "Cached Selection",
     "copyAndExit": "Copy & Exit",
+    "copyAll": "Copy all text (screen and scrollback)",
+    "copyAllEmpty": "Nothing to copy yet",
     "showCachePreview": "Show cached selection",
     "reset": "Reset terminal (clear screen and recover a stuck TUI)",
     "snippets": {

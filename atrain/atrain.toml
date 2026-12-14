@@ -48,15 +48,18 @@ staging_dir = ".atrain/staging"
 cache_dir = ".atrain/cache"
 fts = "local"
 
-[sources.pi]
+[sources.8c74fff3.pi]
 enabled = true
 root = "~/.pi/agent/sessions"
+# Legacy store: suwu was developed under ~/ghostty-web-demo-go before the
+# rename to ~/suwu-dev; adopt those sessions regardless of cwd.
+extra_roots = ["~/.pi/agent/sessions/--home-yli-ghostty-web-demo-go--"]
 
-[sources.pig]
+[sources.8c74fff3.pig]
 enabled = true
 root = "~/.pig/agent/sessions"
 
-[sources.opencode]
+[sources.8c74fff3.opencode]
 enabled = true
 db = "~/.local/share/opencode/opencode.db"
 snapshot = "auto"

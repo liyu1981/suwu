@@ -40,3 +40,9 @@ __pycache__/
 
 # release/build output
 /dist/
+
+# atrain local state
+/.atrain/
+*.db-wal
+*.db-shm
+

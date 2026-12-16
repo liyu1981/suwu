@@ -1,3 +1,5 @@
+[![View Agentic Trajectory Suwu](https://img.shields.io/badge/View%20Agentic%20Trajectory-Atrain-4f7cff?style=for-the-badge)](https://liyu1981.github.io/atrain/app/r?repo=github.com/liyu1981/suwu&ref=HEAD)
+
 <p align="center">
   <img src="https://raw.githubusercontent.com/liyu1981/suwu/refs/heads/master/assets/logo.svg" alt="Suwu logo" width="128" height="128" />
 </p>

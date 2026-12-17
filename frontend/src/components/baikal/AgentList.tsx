@@ -60,8 +60,15 @@ export function AgentList({ agents, spaces, activeTerminal, onOpenAgent }: Agent
                 >
                   <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', TONE_DOT[tone])} />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-xs text-white/80">
-                      {terminalTitle(terminal)}
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      {terminal.agent && (
+                        <span className="shrink-0 rounded-[3px] bg-white/[0.07] px-1 py-px text-[10px] leading-tight text-white/40">
+                          {terminal.agent}
+                        </span>
+                      )}
+                      <span className="min-w-0 truncate text-xs text-white/80">
+                        {terminalTitle(terminal)}
+                      </span>
                     </span>
                     <span className="block truncate text-[11px] text-white/35">
                       {terminal.status?.state}

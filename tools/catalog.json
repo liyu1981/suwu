@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-02",
+  "updatedAt": "2026-12-21",
   "tools": [
     {
       "name": "rg",
@@ -64,7 +64,7 @@
     {
       "name": "fzf",
       "label": "fzf",
-      "version": "0.75.0",
+      "version": "0.76.0",
       "summary": "Fuzzy finder for the shell and for history search.",
       "homepage": "https://github.com/junegunn/fzf",
       "license": "MIT",
@@ -72,8 +72,8 @@
       "platforms": {
         "linux-amd64": {
           "archive": "tar.gz",
-          "url": "https://github.com/junegunn/fzf/releases/download/v0.75.0/fzf-0.75.0-linux_amd64.tar.gz",
-          "sha256": "0d6640f83582d991cf429754baad64b07e3a4e439a6019670f4b91da1314141c",
+          "url": "https://github.com/junegunn/fzf/releases/download/v0.76.0/fzf-0.76.0-linux_amd64.tar.gz",
+          "sha256": "7eb7b8db41cd3d996979cc816e79221613aa841ab895943b4156fca44177d4a5",
           "strip": 0,
           "entries": [
             {
@@ -84,8 +84,8 @@
         },
         "linux-arm64": {
           "archive": "tar.gz",
-          "url": "https://github.com/junegunn/fzf/releases/download/v0.75.0/fzf-0.75.0-linux_arm64.tar.gz",
-          "sha256": "bd0717badb6a5620387e014bb94209aac4d9eab6ab77b5348eabb0833aeb4d59",
+          "url": "https://github.com/junegunn/fzf/releases/download/v0.76.0/fzf-0.76.0-linux_arm64.tar.gz",
+          "sha256": "1c392676742a34bbadbfd8d8b5223836016a6da9afdc35e6785e32d57d5e85b4",
           "strip": 0,
           "entries": [
             {
@@ -96,8 +96,8 @@
         },
         "darwin-amd64": {
           "archive": "tar.gz",
-          "url": "https://github.com/junegunn/fzf/releases/download/v0.75.0/fzf-0.75.0-darwin_amd64.tar.gz",
-          "sha256": "8fa67fa874468b8e73ecad2df82cc110026f45d10605128aaac6b191262d2844",
+          "url": "https://github.com/junegunn/fzf/releases/download/v0.76.0/fzf-0.76.0-darwin_amd64.tar.gz",
+          "sha256": "bd9bda839b8c317845f3e1175cf061ec5c2ddf20a29211b3785a866538814bba",
           "strip": 0,
           "entries": [
             {
@@ -108,8 +108,8 @@
         },
         "darwin-arm64": {
           "archive": "tar.gz",
-          "url": "https://github.com/junegunn/fzf/releases/download/v0.75.0/fzf-0.75.0-darwin_arm64.tar.gz",
-          "sha256": "1e76698eb481436e42119bea6aa6e2bd9552ff090789d769c286e3c3a4e0ded6",
+          "url": "https://github.com/junegunn/fzf/releases/download/v0.76.0/fzf-0.76.0-darwin_arm64.tar.gz",
+          "sha256": "f081dc20c9f255b9ad1d4258f4b0cbb62a394783047202c0782f9c1497de1b0a",
           "strip": 0,
           "entries": [
             {
@@ -182,7 +182,7 @@
     {
       "name": "witr",
       "label": "witr",
-      "version": "0.3.4",
+      "version": "0.4.0",
       "summary": "Why is this running? Process tree, ports and what started it.",
       "homepage": "https://github.com/pranshuparmar/witr",
       "license": "Apache-2.0",
@@ -190,8 +190,8 @@
       "platforms": {
         "linux-amd64": {
           "archive": "none",
-          "url": "https://github.com/pranshuparmar/witr/releases/download/v0.3.4/witr-linux-amd64",
-          "sha256": "d99098c61002f9b8a5337977d527dbe8ee29453f2a62c531038ea2749ea738eb",
+          "url": "https://github.com/pranshuparmar/witr/releases/download/v0.4.0/witr-linux-amd64",
+          "sha256": "17edcebf0382ae506caf55804fe0afa24d0e8972ebc72f8eb82c4f2ec69fb93e",
           "strip": 0,
           "entries": [
             {
@@ -200,13 +200,13 @@
             }
           ],
           "docs": {
-            "witr.1": "https://github.com/pranshuparmar/witr/releases/download/v0.3.4/witr.1"
+            "witr.1": "https://github.com/pranshuparmar/witr/releases/download/v0.4.0/witr.1"
           }
         },
         "linux-arm64": {
           "archive": "none",
-          "url": "https://github.com/pranshuparmar/witr/releases/download/v0.3.4/witr-linux-arm64",
-          "sha256": "ecd737fcca418026514ed45a6ad06ecc2e02997e1b75ed6e7100ac8cc69eee54",
+          "url": "https://github.com/pranshuparmar/witr/releases/download/v0.4.0/witr-linux-arm64",
+          "sha256": "cbe0293cbfccae2516ea246411142f59e24a6e301a391e930ebdf63bbd558ade",
           "strip": 0,
           "entries": [
             {
@@ -215,7 +215,7 @@
             }
           ],
           "docs": {
-            "witr.1": "https://github.com/pranshuparmar/witr/releases/download/v0.3.4/witr.1"
+            "witr.1": "https://github.com/pranshuparmar/witr/releases/download/v0.4.0/witr.1"
           }
         }
       }
@@ -223,9 +223,9 @@
     {
       "name": "pig",
       "label": "PiG",
-      "version": "0.7.0",
+      "version": "0.9.5",
       "summary": "The coding agent herdr sessions run.",
-      "homepage": "https://github.com/MichaelKinsy/PiG",
+      "homepage": "https://github.com/Pi-in-Go/PiG",
       "license": "MIT",
       "requires": [
         "node >= 20"
@@ -240,8 +240,8 @@
       "platforms": {
         "linux-amd64": {
           "archive": "tar.gz",
-          "url": "https://github.com/MichaelKinsy/PiG/releases/download/v0.7.0/pig-0.7.0-linux-amd64.tar.gz",
-          "sha256": "0b5ab7cb5f680e7d3353bdaa3a1018863c3c3552f88bec730370668e5819995a",
+          "url": "https://github.com/Pi-in-Go/PiG/releases/download/v0.9.5/pig-0.9.5-linux-amd64.tar.gz",
+          "sha256": "0529a6ddf72a20d13c813df8cdfcafb66640238c3bf22d1c479cf0f302a975fd",
           "strip": 1,
           "entries": [
             {
@@ -252,8 +252,8 @@
         },
         "linux-arm64": {
           "archive": "tar.gz",
-          "url": "https://github.com/MichaelKinsy/PiG/releases/download/v0.7.0/pig-0.7.0-linux-arm64.tar.gz",
-          "sha256": "88d2dcb4a4852a980dc1ca9202eed9455ff8fb011553c8db62c1b85c676a366b",
+          "url": "https://github.com/Pi-in-Go/PiG/releases/download/v0.9.5/pig-0.9.5-linux-arm64.tar.gz",
+          "sha256": "f251ed1bdc5f3a0fa58319379383e3843a78c07112b02f5a0224be758058ccc6",
           "strip": 1,
           "entries": [
             {
@@ -264,8 +264,8 @@
         },
         "darwin-amd64": {
           "archive": "tar.gz",
-          "url": "https://github.com/MichaelKinsy/PiG/releases/download/v0.7.0/pig-0.7.0-darwin-amd64.tar.gz",
-          "sha256": "6c744b3b1368fb8272dfa64033f06c0207822dede05f1ac0df838e960d7e3ac1",
+          "url": "https://github.com/Pi-in-Go/PiG/releases/download/v0.9.5/pig-0.9.5-darwin-amd64.tar.gz",
+          "sha256": "13fc3f012bfbf0657f2664dcce03d90fc82b64eb9af76fdacee724bfa08386c7",
           "strip": 1,
           "entries": [
             {
@@ -276,8 +276,8 @@
         },
         "darwin-arm64": {
           "archive": "tar.gz",
-          "url": "https://github.com/MichaelKinsy/PiG/releases/download/v0.7.0/pig-0.7.0-darwin-arm64.tar.gz",
-          "sha256": "d87c65e03acec77c8fa3ced323c27f27386b69bdeca80fde56008c85d47ad1a4",
+          "url": "https://github.com/Pi-in-Go/PiG/releases/download/v0.9.5/pig-0.9.5-darwin-arm64.tar.gz",
+          "sha256": "de0d3cf8ea55cc1f9b484528dbaeb751e98e129410d6e33191faa768c59ef480",
           "strip": 1,
           "entries": [
             {
@@ -287,7 +287,7 @@
           ]
         }
       },
-      "notes": "PiG 0.7.0 migrates its stored session formats forward; an older pig cannot read a store it wrote."
+      "notes": "PiG 0.9.5 moved its Go extension SDK to github.com/Pi-in-Go/PiG; `pig doctor --fix` migrates local Go extensions. Its session store is migrated forward, so an older pig cannot read a store it wrote."
     },
     {
       "name": "herdr",
@@ -410,15 +410,15 @@
     {
       "name": "fresh",
       "label": "fresh",
-      "version": "0.5.9",
+      "version": "0.5.13",
       "summary": "Modern terminal text editor: mouse, multiple cursors, LSP-ready.",
       "homepage": "https://github.com/sinelaw/fresh",
       "license": "MIT",
       "platforms": {
         "linux-amd64": {
           "archive": "tar.gz",
-          "url": "https://github.com/sinelaw/fresh/releases/download/v0.5.9/fresh-editor-x86_64-unknown-linux-musl.tar.gz",
-          "sha256": "97717593ded1f66946d9c598bbf9f2cdf9c53ed2b5d528c92d4e51b8137b3203",
+          "url": "https://github.com/sinelaw/fresh/releases/download/v0.5.13/fresh-editor-x86_64-unknown-linux-musl.tar.gz",
+          "sha256": "6f488306f6e0ac9695cb959466abd5faa5dd3276e2ce996ef012e9bc3353f176",
           "strip": 1,
           "entries": [
             {
@@ -429,8 +429,8 @@
         },
         "linux-arm64": {
           "archive": "tar.gz",
-          "url": "https://github.com/sinelaw/fresh/releases/download/v0.5.9/fresh-editor-aarch64-unknown-linux-musl.tar.gz",
-          "sha256": "d5537968a1605b3e24257ff58aeed912c314e5d8f76cf0105449f811a058218c",
+          "url": "https://github.com/sinelaw/fresh/releases/download/v0.5.13/fresh-editor-aarch64-unknown-linux-musl.tar.gz",
+          "sha256": "8165f47131f018e17f72a3e2b9c757793be3be582b0cb7cae32d16fc3e599f65",
           "strip": 1,
           "entries": [
             {
@@ -441,8 +441,8 @@
         },
         "darwin-amd64": {
           "archive": "tar.xz",
-          "url": "https://github.com/sinelaw/fresh/releases/download/v0.5.9/fresh-editor-x86_64-apple-darwin.tar.xz",
-          "sha256": "9f1ff6bc9e62c5857c92c72f05d551a7604d8131951244e32b1fb28fd90372de",
+          "url": "https://github.com/sinelaw/fresh/releases/download/v0.5.13/fresh-editor-x86_64-apple-darwin.tar.xz",
+          "sha256": "d6fde84be3dd1d518d4178ec4a0f6ece4ef01de05d4c588101de7b608738912f",
           "strip": 1,
           "entries": [
             {
@@ -453,8 +453,8 @@
         },
         "darwin-arm64": {
           "archive": "tar.xz",
-          "url": "https://github.com/sinelaw/fresh/releases/download/v0.5.9/fresh-editor-aarch64-apple-darwin.tar.xz",
-          "sha256": "aea215709bce0e1db25afe1040ff597e203e38a99a4d4302b9972e6a606a6f71",
+          "url": "https://github.com/sinelaw/fresh/releases/download/v0.5.13/fresh-editor-aarch64-apple-darwin.tar.xz",
+          "sha256": "89a8929dda6c8cecf57f48f233339c35b06915232432720ed659ef28b9fae738",
           "strip": 1,
           "entries": [
             {
@@ -468,15 +468,15 @@
     {
       "name": "lazygit",
       "label": "lazygit",
-      "version": "0.66.3",
+      "version": "0.68.0",
       "summary": "Terminal UI for git: stage hunks, rebase, resolve conflicts.",
       "homepage": "https://github.com/jesseduffield/lazygit",
       "license": "MIT",
       "platforms": {
         "linux-amd64": {
           "archive": "tar.gz",
-          "url": "https://github.com/jesseduffield/lazygit/releases/download/v0.66.3/lazygit_0.66.3_linux_x86_64.tar.gz",
-          "sha256": "0a23f429a95f0d09db298b3c291536d818de066aa5a85c255806f0490ff6656b",
+          "url": "https://github.com/jesseduffield/lazygit/releases/download/v0.68.0/lazygit_0.68.0_linux_x86_64.tar.gz",
+          "sha256": "a6d8b2b1e193f5a51cd69d7f33009d38842e57740a38099deb0a2865cd7c58a4",
           "strip": 0,
           "entries": [
             {
@@ -487,8 +487,8 @@
         },
         "linux-arm64": {
           "archive": "tar.gz",
-          "url": "https://github.com/jesseduffield/lazygit/releases/download/v0.66.3/lazygit_0.66.3_linux_arm64.tar.gz",
-          "sha256": "ac0b48237f3d0283813e7154ec063237e519532feb0470c0881a1793ee78fd42",
+          "url": "https://github.com/jesseduffield/lazygit/releases/download/v0.68.0/lazygit_0.68.0_linux_arm64.tar.gz",
+          "sha256": "13b33efd07da18bb72728c794aafbcd5a5f6dd21ad427a235e4edf161660ccce",
           "strip": 0,
           "entries": [
             {
@@ -499,8 +499,8 @@
         },
         "darwin-amd64": {
           "archive": "tar.gz",
-          "url": "https://github.com/jesseduffield/lazygit/releases/download/v0.66.3/lazygit_0.66.3_darwin_x86_64.tar.gz",
-          "sha256": "f6c116c09b960842351e3e142cc8be1784de611f19d09920421bd7639cccd30b",
+          "url": "https://github.com/jesseduffield/lazygit/releases/download/v0.68.0/lazygit_0.68.0_darwin_x86_64.tar.gz",
+          "sha256": "c1959acf74a07087eb5892a7064981a16b8438973723950a2936d6e76a3b1901",
           "strip": 0,
           "entries": [
             {
@@ -511,8 +511,8 @@
         },
         "darwin-arm64": {
           "archive": "tar.gz",
-          "url": "https://github.com/jesseduffield/lazygit/releases/download/v0.66.3/lazygit_0.66.3_darwin_arm64.tar.gz",
-          "sha256": "6873e6b7a538b521c4d7ff3f76ec49e6dcafa41e6053a6aae33c12f62663e163",
+          "url": "https://github.com/jesseduffield/lazygit/releases/download/v0.68.0/lazygit_0.68.0_darwin_arm64.tar.gz",
+          "sha256": "fe9fec74347dd42eb82d89c85ad0cfc8182b127d64ab1abc10168ae5c810862e",
           "strip": 0,
           "entries": [
             {
@@ -526,7 +526,7 @@
     {
       "name": "oxker",
       "label": "oxker",
-      "version": "0.13.4",
+      "version": "0.14.0",
       "summary": "Terminal UI for Docker: containers, logs, stats without the noise.",
       "homepage": "https://github.com/mrjackwills/oxker",
       "license": "MIT",
@@ -536,8 +536,8 @@
       "platforms": {
         "linux-amd64": {
           "archive": "tar.gz",
-          "url": "https://github.com/mrjackwills/oxker/releases/download/v0.13.4/oxker_linux_x86_64.tar.gz",
-          "sha256": "e077cbf2e978a7a6c9802d453491944ba3635482097e2549e58c7e81df389643",
+          "url": "https://github.com/mrjackwills/oxker/releases/download/v0.14.0/oxker_linux_x86_64.tar.gz",
+          "sha256": "9537d9e0a77ac341308cc1400fbac6455fd2f76ec78f58f85d171241a72ba395",
           "strip": 0,
           "entries": [
             {
@@ -548,8 +548,8 @@
         },
         "linux-arm64": {
           "archive": "tar.gz",
-          "url": "https://github.com/mrjackwills/oxker/releases/download/v0.13.4/oxker_linux_aarch64.tar.gz",
-          "sha256": "850bd6c772df85abb67ab08c2add1e46f663268b8788a4a7184d2ed28fce083b",
+          "url": "https://github.com/mrjackwills/oxker/releases/download/v0.14.0/oxker_linux_aarch64.tar.gz",
+          "sha256": "6b2b8cff887a91d7c0d35f650a3e426c1456dad5027bf5166c37dc00c1371768",
           "strip": 0,
           "entries": [
             {
@@ -560,8 +560,8 @@
         },
         "darwin-arm64": {
           "archive": "tar.gz",
-          "url": "https://github.com/mrjackwills/oxker/releases/download/v0.13.4/oxker_apple_darwin_aarch64.tar.gz",
-          "sha256": "cc36d209a2130d24c9f1ac9760505448068dc06e39e4a808d88147a09b7f3a05",
+          "url": "https://github.com/mrjackwills/oxker/releases/download/v0.14.0/oxker_apple_darwin_aarch64.tar.gz",
+          "sha256": "1e73897e93d36e0ba6c27f21b479ea369eb95a1e084627013ba0106e2554b3a4",
           "strip": 0,
           "entries": [
             {
@@ -575,15 +575,15 @@
     {
       "name": "dua",
       "label": "dua",
-      "version": "3.0.3",
+      "version": "3.2.0",
       "summary": "Fast disk usage analyzer with an interactive TUI for finding what to delete.",
       "homepage": "https://github.com/Byron/dua-cli",
       "license": "MIT",
       "platforms": {
         "linux-amd64": {
           "archive": "tar.gz",
-          "url": "https://github.com/Byron/dua-cli/releases/download/v3.0.3/dua-v3.0.3-x86_64-unknown-linux-musl.tar.gz",
-          "sha256": "68c3142969cf19b29353dbab3c456a483753d49116dbf19ae44ddd545a0abad8",
+          "url": "https://github.com/Byron/dua-cli/releases/download/v3.2.0/dua-v3.2.0-x86_64-unknown-linux-musl.tar.gz",
+          "sha256": "063fc6dc41db74008445b79e4fe907afb6cbd93c2e00d5df987c8ae03d621398",
           "strip": 1,
           "entries": [
             {
@@ -594,8 +594,8 @@
         },
         "linux-arm64": {
           "archive": "tar.gz",
-          "url": "https://github.com/Byron/dua-cli/releases/download/v3.0.3/dua-v3.0.3-aarch64-unknown-linux-musl.tar.gz",
-          "sha256": "aa95a658bd6216621c11686b41be09437a1aec7c49361b5a6a21a2188024a701",
+          "url": "https://github.com/Byron/dua-cli/releases/download/v3.2.0/dua-v3.2.0-aarch64-unknown-linux-musl.tar.gz",
+          "sha256": "ccbfca9a77b35193a4bbcec2c3dfc372aec4435c207b044a2061d4e5675fa42c",
           "strip": 1,
           "entries": [
             {
@@ -606,8 +606,8 @@
         },
         "darwin-amd64": {
           "archive": "tar.gz",
-          "url": "https://github.com/Byron/dua-cli/releases/download/v3.0.3/dua-v3.0.3-x86_64-apple-darwin.tar.gz",
-          "sha256": "5721d1764698147e2d5e12a7a6597b47f601247ac0bbd23db4725cd83e75f977",
+          "url": "https://github.com/Byron/dua-cli/releases/download/v3.2.0/dua-v3.2.0-x86_64-apple-darwin.tar.gz",
+          "sha256": "e8b5aaa08d4984eb19ac63ee4258389f2d6d00f4e32bb43751ffa48a9779a710",
           "strip": 1,
           "entries": [
             {
@@ -618,8 +618,8 @@
         },
         "darwin-arm64": {
           "archive": "tar.gz",
-          "url": "https://github.com/Byron/dua-cli/releases/download/v3.0.3/dua-v3.0.3-aarch64-apple-darwin.tar.gz",
-          "sha256": "1336047f5ea3a111c10492861ade03233545a26ffd4cadd4fd3ebc2f4db14b65",
+          "url": "https://github.com/Byron/dua-cli/releases/download/v3.2.0/dua-v3.2.0-aarch64-apple-darwin.tar.gz",
+          "sha256": "a3ec2effc788733bb97c544f64278089bc6fc7ae29d025f9b6f93bf6967539f1",
           "strip": 1,
           "entries": [
             {
@@ -665,7 +665,7 @@
       }
     }
   ],
-  "manual":   [
+  "manual": [
     {
       "name": "git",
       "label": "git",

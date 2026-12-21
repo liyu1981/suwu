@@ -1045,6 +1045,8 @@
     "loadFailed": "The catalog could not be read.",
     "retry": "Retry",
     "refresh": "Refresh",
+    "refreshing": "Refreshing…",
+    "refreshed": "Catalog refreshed from {{ref}}.",
     "filterPlaceholder": "Filter tools",
     "noMatches": "No tool matches \"{{query}}\".",
     "stale": "The catalog at {{ref}} could not be refreshed, so this is the copy this build carries. Installs still verify their pinned checksums.",

@@ -53,6 +53,8 @@ export function ToolsView() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [refreshNotice, setRefreshNotice] = useState<string | null>(null);
   /** The tool name currently being installed, removed or configured. */
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -73,10 +75,33 @@ export function ToolsView() {
     void load();
   }, [load]);
 
+  // The refresh button asks the server to revalidate the catalog against
+  // GitHub without waiting for the cache TTL. A successful refresh with the
+  // same catalog would otherwise look like nothing happened, so it gets its
+  // own working label and a confirmation; a failed one leaves the stale
+  // warning below in place.
+  const refreshCatalog = useCallback(async () => {
+    setRefreshing(true);
+    setRefreshNotice(null);
+    setError(null);
+    try {
+      const res = await fetchTools(true);
+      setData(res);
+      if (!res.source.stale) {
+        setRefreshNotice(t('tools.refreshed', { ref: res.source.ref }));
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRefreshing(false);
+    }
+  }, [t]);
+
   const run = useCallback(
     async (name: string, action: () => Promise<string>) => {
       setBusy(name);
       setNotice(null);
+      setRefreshNotice(null);
       setError(null);
       try {
         const message = await action();
@@ -164,12 +189,20 @@ export function ToolsView() {
           <button
             type="button"
             className={`${smallBtn} inline-flex items-center gap-1.5`}
-            disabled={busy !== null}
-            onClick={() => void load(true)}
+            disabled={busy !== null || refreshing}
+            aria-busy={refreshing}
+            onClick={() => void refreshCatalog()}
           >
-            <RefreshIcon />
-            {t('tools.refresh')}
+            <RefreshIcon className={refreshing ? 'h-3.5 w-3.5 animate-spin' : 'h-3.5 w-3.5'} />
+            {refreshing ? t('tools.refreshing') : t('tools.refresh')}
           </button>
+        </div>
+        <div role="status" aria-live="polite">
+          {refreshNotice && !data.source.stale && (
+            <p className={`${sectionHint} inline-flex items-center gap-1 text-emerald-300/90`}>
+              <CheckIcon className="h-3 w-3" /> {refreshNotice}
+            </p>
+          )}
         </div>
         {data.source.fallbackFrom && (
           <p className={sectionHint}>

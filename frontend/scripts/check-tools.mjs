@@ -99,6 +99,10 @@ assert.match(view, /tool\.instruction/, 'manual rows must show their instruction
 assert.match(lib, /instruction\?: string/, 'ToolStatus is missing the manual instruction');
 assert.match(statusGo, /ManualStatuses\(/, 'pkg/tools does not merge manual tools');
 
+// ── refreshing reports that it ran, even when the catalog did not change ─
+assert.match(view, /tools\.refreshing/, 'the refresh button has no working label');
+assert.match(view, /tools\.refreshed/, 'the page gives no feedback after a refresh');
+
 // ── the PATH block is a notice, never an opt-in toggle ──────────────────
 assert.ok(!view.includes('setToolsPath'), 'the view still offers a PATH toggle');
 assert.match(view, /tools\.pathNotice/, 'the PATH section must explain that it is always on');

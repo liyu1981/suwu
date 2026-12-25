@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -94,14 +93,6 @@ func NewSpaceID() (string, error) {
 		return "", err
 	}
 	return "b" + buf, nil
-}
-
-// samePath compares cleaned paths.
-func samePath(a, b string) bool {
-	if a == "" || b == "" {
-		return false
-	}
-	return filepath.Clean(a) == filepath.Clean(b)
 }
 
 // sortTerminals orders a space's terminals by creation so the group is stable.

@@ -195,7 +195,6 @@ func TestGitPushInfoInferrsARemoteBranchWithoutUpstream(t *testing.T) {
 	run("add", ".")
 	run("commit", "-m", "first")
 	branch := run("branch", "--show-current")
-	head := run("rev-parse", "HEAD")
 	// Push without -u: the remote branch exists, the branch does not track it.
 	run("push", "origin", branch)
 	if out, err := exec.Command("git", "-C", repo, "config", "--get", "branch."+branch+".merge").CombinedOutput(); err == nil {
@@ -205,7 +204,7 @@ func TestGitPushInfoInferrsARemoteBranchWithoutUpstream(t *testing.T) {
 	put("b.txt", "two")
 	run("add", ".")
 	run("commit", "-m", "second")
-	head = run("rev-parse", "HEAD")
+	head := run("rev-parse", "HEAD")
 
 	info, err := getGitPushInfo(repo, head)
 	if err != nil {

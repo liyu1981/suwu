@@ -247,15 +247,6 @@ func TestBaikalTabsEndpoint(t *testing.T) {
 	})
 }
 
-func mustMarshal(t *testing.T, v any) []byte {
-	t.Helper()
-	raw, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return raw
-}
-
 func getJSON(t *testing.T, ts *httptest.Server, path string) map[string]any {
 	t.Helper()
 	req, _ := http.NewRequest(http.MethodGet, ts.URL+path, nil)

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -227,7 +228,7 @@ func TestGitCompareMergeParents(t *testing.T) {
 func TestCompareOutputLimitAndCancellation(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	b := compareOutput{limit: 2, cancel: cancel}
-	if _, err := b.Write([]byte("abc")); err != errCompareLimit || ctx.Err() == nil {
+	if _, err := b.Write([]byte("abc")); !errors.Is(err, errCompareLimit) || ctx.Err() == nil {
 		t.Fatal("output cap must cancel process")
 	}
 	repo, _, _ := compareTestRepo(t)

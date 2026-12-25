@@ -317,10 +317,9 @@ func toolsInstall(args []string, update bool) int {
 // newProgress writes one rewritten line on a terminal and nothing at all in
 // a pipe, so a captured log has the result and not a hundred carriage returns.
 type progressPrinter struct {
-	name  string
-	last  int64
-	tty   bool
-	first bool
+	name string
+	last int64
+	tty  bool
 }
 
 func newProgress(name string, tty bool) *progressPrinter {

@@ -140,7 +140,7 @@ func detectForeground(shellPid int) string {
 	}
 	// cmdline is null-separated: "vim\0file.txt\0--line\042\0"
 	// Return the full command line so it can be re-executed on restore.
-	raw := strings.TrimRight(strings.ReplaceAll(string(cmdline.Bytes()), "\x00", " "), " ")
+	raw := strings.TrimRight(strings.ReplaceAll(cmdline.String(), "\x00", " "), " ")
 	releaseProcFile(cmdline)
 	return raw
 }

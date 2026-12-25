@@ -44,9 +44,6 @@ type node struct {
 type wireDoc struct {
 	nodes  []node
 	extras []byte
-	// input is the normalized document; the extractor prefers raw spans, but
-	// the pool is what tokens point at, so it is kept for completeness.
-	extrasOff int
 }
 
 func decodeAST(data []byte) (*wireDoc, error) {
@@ -118,22 +115,4 @@ func (d *wireDoc) markerByte(idx uint32) (byte, bool) {
 		return 0, false
 	}
 	return d.extras[ref+taskMarkerExtOffset], true
-}
-
-// enclosingListItem walks up from a marker node to the list item that owns it.
-func (d *wireDoc) enclosingListItem(idx uint32) (uint32, bool) {
-	for depth := 0; depth < 64; depth++ {
-		if idx >= uint32(len(d.nodes)) {
-			return 0, false
-		}
-		n := d.nodes[idx]
-		if n.typ == nodeListItem {
-			return idx, true
-		}
-		if n.parent == nullNode || n.parent == idx {
-			return 0, false
-		}
-		idx = n.parent
-	}
-	return 0, false
 }

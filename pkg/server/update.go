@@ -26,7 +26,7 @@ func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
 	current := update.CurrentVersion()
 
 	if update.IsDevBuild() {
-		writeJSON(w, http.StatusOK, map[string]interface{}{
+		writeJSON(w, http.StatusOK, map[string]any{
 			"current":         current,
 			"latest":          "",
 			"updateAvailable": false,
@@ -37,7 +37,7 @@ func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
 	info, err := update.CheckLatest(context.Background())
 	if err != nil {
 		slog.Error("update check failed", "error", err)
-		writeJSON(w, http.StatusOK, map[string]interface{}{
+		writeJSON(w, http.StatusOK, map[string]any{
 			"current":         current,
 			"latest":          "",
 			"updateAvailable": false,
@@ -49,7 +49,7 @@ func (s *Server) handleUpdateCheck(w http.ResponseWriter, r *http.Request) {
 	platform := runtime.GOOS + "-" + runtime.GOARCH
 	asset, _ := update.FindAsset(info.Assets)
 
-	result := map[string]interface{}{
+	result := map[string]any{
 		"current":         current,
 		"latest":          info.Version,
 		"updateAvailable": update.IsNewer(current, info.Version),
@@ -78,7 +78,7 @@ func (s *Server) handleUpdateUpgrade(w http.ResponseWriter, r *http.Request) {
 
 	current := update.CurrentVersion()
 	if update.IsDevBuild() {
-		writeJSON(w, http.StatusBadRequest, map[string]interface{}{
+		writeJSON(w, http.StatusBadRequest, map[string]any{
 			"ok":    false,
 			"error": "cannot upgrade a dev build",
 		})
@@ -87,7 +87,7 @@ func (s *Server) handleUpdateUpgrade(w http.ResponseWriter, r *http.Request) {
 
 	info, err := update.CheckLatest(context.Background())
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]interface{}{
+		writeJSON(w, http.StatusInternalServerError, map[string]any{
 			"ok":    false,
 			"error": "failed to check for updates: " + err.Error(),
 		})
@@ -95,7 +95,7 @@ func (s *Server) handleUpdateUpgrade(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !update.IsNewer(current, info.Version) {
-		writeJSON(w, http.StatusOK, map[string]interface{}{
+		writeJSON(w, http.StatusOK, map[string]any{
 			"ok":      true,
 			"version": current,
 			"message": "already up to date",
@@ -105,7 +105,7 @@ func (s *Server) handleUpdateUpgrade(w http.ResponseWriter, r *http.Request) {
 
 	asset, err := update.FindAsset(info.Assets)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]interface{}{
+		writeJSON(w, http.StatusInternalServerError, map[string]any{
 			"ok":    false,
 			"error": err.Error(),
 		})
@@ -114,7 +114,7 @@ func (s *Server) handleUpdateUpgrade(w http.ResponseWriter, r *http.Request) {
 
 	binPath, err := os.Executable()
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]interface{}{
+		writeJSON(w, http.StatusInternalServerError, map[string]any{
 			"ok":    false,
 			"error": "failed to resolve executable: " + err.Error(),
 		})
@@ -128,7 +128,7 @@ func (s *Server) handleUpdateUpgrade(w http.ResponseWriter, r *http.Request) {
 		// systemd handles restart — just replace the binary and restart.
 		slog.Info("downloading and replacing binary (systemd)", "version", info.Version)
 		if err := update.DownloadAndReplace(context.Background(), *asset, binPath); err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]interface{}{
+			writeJSON(w, http.StatusInternalServerError, map[string]any{
 				"ok":    false,
 				"error": "upgrade failed: " + err.Error(),
 			})
@@ -136,7 +136,7 @@ func (s *Server) handleUpdateUpgrade(w http.ResponseWriter, r *http.Request) {
 		}
 		slog.Info("restarting systemd service")
 		if err := update.SystemctlRestart(); err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]interface{}{
+			writeJSON(w, http.StatusInternalServerError, map[string]any{
 				"ok":    false,
 				"error": "binary replaced but restart failed: " + err.Error(),
 			})
@@ -147,7 +147,7 @@ func (s *Server) handleUpdateUpgrade(w http.ResponseWriter, r *http.Request) {
 		if wasRunning {
 			slog.Info("stopping daemon for upgrade")
 			if err := update.StopDaemon(); err != nil {
-				writeJSON(w, http.StatusInternalServerError, map[string]interface{}{
+				writeJSON(w, http.StatusInternalServerError, map[string]any{
 					"ok":    false,
 					"error": "failed to stop daemon: " + err.Error(),
 				})
@@ -157,7 +157,7 @@ func (s *Server) handleUpdateUpgrade(w http.ResponseWriter, r *http.Request) {
 
 		slog.Info("downloading and replacing binary", "version", info.Version)
 		if err := update.DownloadAndReplace(context.Background(), *asset, binPath); err != nil {
-			writeJSON(w, http.StatusInternalServerError, map[string]interface{}{
+			writeJSON(w, http.StatusInternalServerError, map[string]any{
 				"ok":    false,
 				"error": "upgrade failed: " + err.Error(),
 			})
@@ -170,7 +170,7 @@ func (s *Server) handleUpdateUpgrade(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":        true,
 		"version":   info.Version,
 		"restarted": wasRunning || usesSystemd,

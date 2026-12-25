@@ -197,7 +197,7 @@ func loadComparison(ctx context.Context, repo, baseRef, targetRef string, parent
 			base = parents[parent-1]
 		}
 	}
-	resolvedBase := base
+	var resolvedBase string
 	if base == "EMPTY" {
 		out, err = compareGit(ctx, repo, "hash-object", "-t", "tree", "--stdin")
 		resolvedBase = strings.TrimSpace(string(out))

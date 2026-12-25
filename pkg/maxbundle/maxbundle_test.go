@@ -202,10 +202,8 @@ func TestSecondRunKeepsAppAndTools(t *testing.T) {
 		t.Fatalf("second run should keep the app: %+v", second)
 	}
 	// The recorded version still matches, so the tool is left exactly as it is.
-	if len(second.Tools) != 1 || second.Tools[0].Skipped {
-		// A skip here would mean the version changed; the presence check is the
-		// stamp's job, and the file must survive either way.
-	}
+	// A skip would mean the version changed; the presence check is the stamp's
+	// job, and the file must survive either way.
 	if body, _ := os.ReadFile(filepath.Join(bindir.Dir(opt.DataDir), "rg")); string(body) != "NEWER" {
 		t.Fatalf("second run overwrote the tool: %q", body)
 	}

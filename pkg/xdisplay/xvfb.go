@@ -201,9 +201,10 @@ func probeDisplay(display string) bool {
 	lockBytes, err := os.ReadFile(lockPath)
 	if err == nil {
 		// Parse PID and check if the process is alive.
-		pid := 0
-		fmt.Sscanf(string(lockBytes), "%d", &pid)
-		if pid > 0 {
+		pid, err := strconv.Atoi(strings.TrimSpace(string(lockBytes)))
+		if err != nil {
+			slog.Warn("graphic: unreadable X lock file", "path", lockPath, "error", err)
+		} else if pid > 0 {
 			// kill(pid, 0) checks existence without sending a signal.
 			if syscall.Kill(pid, 0) == nil {
 				// Process alive — verify the socket exists.

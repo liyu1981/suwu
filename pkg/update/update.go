@@ -165,31 +165,36 @@ func DownloadAndReplace(ctx context.Context, asset ReleaseAsset, currentBinPath 
 		return fmt.Errorf("create temp file: %w", err)
 	}
 	tmpPath := tmpFile.Name()
-	defer os.Remove(tmpPath) // clean up on failure
+	// One cleanup for every exit path below, including the success path (where
+	// the rename has already moved the file and the remove is a no-op).
+	defer func() {
+		_ = tmpFile.Close()
+		_ = os.Remove(tmpPath)
+	}()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, asset.BrowserDownloadURL, nil)
 	if err != nil {
-		tmpFile.Close()
 		return fmt.Errorf("create request: %w", err)
 	}
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		tmpFile.Close()
 		return fmt.Errorf("download: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		tmpFile.Close()
 		return fmt.Errorf("download returned HTTP %d", resp.StatusCode)
 	}
 
 	if _, err := io.Copy(tmpFile, resp.Body); err != nil {
-		tmpFile.Close()
 		return fmt.Errorf("write download: %w", err)
 	}
-	tmpFile.Close()
+	// Checked: extractBinary reads this path back, and a short write would
+	// otherwise surface as a confusing tarball error.
+	if err := tmpFile.Close(); err != nil {
+		return fmt.Errorf("finish download: %w", err)
+	}
 
 	// Extract the binary from the tarball.
 	binData, err := extractBinary(tmpPath)
@@ -203,13 +208,19 @@ func DownloadAndReplace(ctx context.Context, asset ReleaseAsset, currentBinPath 
 		return fmt.Errorf("create binary temp: %w", err)
 	}
 	binTmpPath := binTmp.Name()
-	defer os.Remove(binTmpPath)
+	defer func() {
+		_ = binTmp.Close()
+		_ = os.Remove(binTmpPath)
+	}()
 
 	if _, err := binTmp.Write(binData); err != nil {
-		binTmp.Close()
 		return fmt.Errorf("write binary: %w", err)
 	}
-	binTmp.Close()
+	// Checked before the chmod/rename: installing a binary whose tail never
+	// reached disk is worse than failing the update.
+	if err := binTmp.Close(); err != nil {
+		return fmt.Errorf("write binary: %w", err)
+	}
 
 	if err := os.Chmod(binTmpPath, 0755); err != nil {
 		return fmt.Errorf("chmod: %w", err)

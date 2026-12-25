@@ -141,8 +141,8 @@ func TestBackupMetaListsGenerations(t *testing.T) {
 	var meta struct {
 		Slot        string `json:"slot"`
 		Generations []struct {
-			Gen  int64  `json:"gen"`
-			Size int64  `json:"size"`
+			Gen  int64 `json:"gen"`
+			Size int64 `json:"size"`
 			// The plaintext must never appear in the index.
 			Plain string `json:"plaintext"`
 		} `json:"generations"`

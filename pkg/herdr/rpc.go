@@ -136,7 +136,7 @@ func Dial(ctx context.Context, opts ConnOptions) (*Conn, error) {
 	// and a long-lived server accumulates them.
 	go func() {
 		waitErr := cmd.Wait()
-		c.fail(fmt.Errorf("herdr: core connection ended: %v", errors.Join(waitErr, c.Err())))
+		c.fail(fmt.Errorf("herdr: core connection ended: %w", errors.Join(waitErr, c.Err())))
 	}()
 	return c, nil
 }

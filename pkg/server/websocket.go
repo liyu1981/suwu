@@ -115,7 +115,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	// The browser must treat the xterm instance as disposable. It may not send
 	// input until the attach metadata, snapshot, and ready message have all
 	// been delivered and the client attachment has been activated below.
-	attachInfo, _ := json.Marshal(map[string]interface{}{
+	attachInfo, _ := json.Marshal(map[string]any{
 		"type":       "attach",
 		"created":    created,
 		"snapshot":   len(snapshot) > 0,
@@ -133,7 +133,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	readyInfo, _ := json.Marshal(map[string]interface{}{
+	readyInfo, _ := json.Marshal(map[string]any{
 		"type":       "ready",
 		"attachment": client.AttachmentID(),
 		"input":      false,

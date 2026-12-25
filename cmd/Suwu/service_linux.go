@@ -12,9 +12,6 @@ func hasUserService() bool { return hasSystemdUserService() }
 // installUserService installs the background service.
 func installUserService() error { return installSystemdService() }
 
-// uninstallUserService removes the background service.
-func uninstallUserService() error { return uninstallSystemdService() }
-
 // startUserService starts the background service.
 func startUserService() error { return systemctlUser("start", "suwu") }
 

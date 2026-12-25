@@ -20,16 +20,6 @@ func validExtension() map[string]string {
 	}
 }
 
-// validBackground returns a minimal but resolvable background payload.
-func validBackground() map[string]string {
-	return map[string]string{
-		"background.json":        `{"id":"rain","label":"Rain","engine":"webgpu-render-engine"}`,
-		"scene.js":               "export default function create(){ return { start(){} }; }",
-		"shaders/rain.wgsl":      "@fragment fn main() {}",
-		"shaders/rain.shader.js": "export default { version: 1, wgsl: '' };",
-	}
-}
-
 // buildZip writes a zip in memory from an ordered list of entries. An entry
 // whose name ends in "/" is written as a directory.
 func buildZip(t *testing.T, entries [][2]string) ([]byte, int64) {

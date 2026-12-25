@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -1400,7 +1401,7 @@ func (s *Server) handleFileUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	slog.Debug("file uploaded", "path", dstPath, "size", written)
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	writeJSON(w, http.StatusOK, map[string]any{
 		"path": dstPath,
 		"size": written,
 	})
@@ -1460,7 +1461,8 @@ func (s *Server) handleFileDiff(w http.ResponseWriter, r *http.Request) {
 	out, err := cmd.CombinedOutput()
 	// diff exits 1 when files differ — that's not an error for us.
 	if err != nil {
-		if exitErr, ok := err.(*exec.ExitError); ok && exitErr.ExitCode() > 1 {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) && exitErr.ExitCode() > 1 {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": string(out)})
 			return
 		}
@@ -1500,7 +1502,7 @@ func (s *Server) handleDropboxList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	writeJSON(w, http.StatusOK, map[string]any{
 		"path":    dir,
 		"entries": entries,
 	})
@@ -1549,7 +1551,7 @@ func (s *Server) handleDropboxUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	writeJSON(w, http.StatusOK, map[string]any{
 		"path": dest,
 		"size": handler.Size,
 	})
@@ -1650,7 +1652,7 @@ func (s *Server) handleDropboxCleanup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	writeJSON(w, http.StatusOK, map[string]any{
 		"deleted": deleted,
 	})
 }

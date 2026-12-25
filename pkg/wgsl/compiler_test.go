@@ -2,6 +2,7 @@ package wgsl
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -82,11 +83,7 @@ fn main() -> @location(0) vec4f { return vec4f(gone); }
 	}
 }
 
-// asCompileError is errors.As with the pointer type spelled out for clarity.
+// asCompileError reports whether err carries a compiler *Error.
 func asCompileError(err error, target **Error) bool {
-	if e, ok := err.(*Error); ok {
-		*target = e
-		return true
-	}
-	return false
+	return errors.As(err, target)
 }

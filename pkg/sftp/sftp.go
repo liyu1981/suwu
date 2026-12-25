@@ -380,12 +380,12 @@ func (s *Session) CopyFromSession(src *Session, remotePath, destDir string, recu
 		if !recursive {
 			return errors.New("source is a directory; enable recursive copy")
 		}
-		return s.copySessionDir(src, remotePath, dest, overwrite)
+		return s.copySessionDir(src, remotePath, dest)
 	}
 	return s.copySessionFile(src, remotePath, dest, overwrite)
 }
 
-func (s *Session) copySessionDir(src *Session, remotePath, destDir string, overwrite bool) error {
+func (s *Session) copySessionDir(src *Session, remotePath, destDir string) error {
 	walker := src.sftpClient.Walk(remotePath)
 	for walker.Step() {
 		if err := walker.Err(); err != nil {
@@ -494,12 +494,12 @@ func (s *Session) CopyLocalToRemote(localPath, remoteDir string, recursive, over
 		if !recursive {
 			return errors.New("source is a directory; enable recursive copy")
 		}
-		return s.copyLocalDir(localPath, dest, overwrite)
+		return s.copyLocalDir(localPath, dest)
 	}
-	return s.copyLocalFile(localPath, dest, info.Size(), overwrite)
+	return s.copyLocalFile(localPath, dest, overwrite)
 }
 
-func (s *Session) copyLocalDir(localPath, remoteDir string, overwrite bool) error {
+func (s *Session) copyLocalDir(localPath, remoteDir string) error {
 	return filepath.Walk(localPath, func(p string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err
@@ -512,11 +512,11 @@ func (s *Session) copyLocalDir(localPath, remoteDir string, overwrite bool) erro
 		if info.IsDir() {
 			return s.sftpClient.MkdirAll(remote)
 		}
-		return s.copyLocalFile(p, remote, info.Size(), true)
+		return s.copyLocalFile(p, remote, true)
 	})
 }
 
-func (s *Session) copyLocalFile(localPath, remotePath string, size int64, overwrite bool) error {
+func (s *Session) copyLocalFile(localPath, remotePath string, overwrite bool) error {
 	if !overwrite {
 		if _, err := s.sftpClient.Stat(remotePath); err == nil {
 			return fmt.Errorf("%s already exists", remotePath)
@@ -557,12 +557,12 @@ func (s *Session) CopyRemoteToLocal(remotePath, localDir string, recursive, over
 		if !recursive {
 			return errors.New("source is a directory; enable recursive copy")
 		}
-		return s.copyRemoteDir(remotePath, dest, overwrite)
+		return s.copyRemoteDir(remotePath, dest)
 	}
 	return s.copyRemoteFile(remotePath, dest, overwrite)
 }
 
-func (s *Session) copyRemoteDir(remotePath, localDir string, overwrite bool) error {
+func (s *Session) copyRemoteDir(remotePath, localDir string) error {
 	walker := s.sftpClient.Walk(remotePath)
 	for walker.Step() {
 		if err := walker.Err(); err != nil {

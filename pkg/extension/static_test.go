@@ -5,6 +5,7 @@ package extension
 import (
 	"archive/zip"
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -130,7 +131,7 @@ func TestStaticAssetFromZip(t *testing.T) {
 		if err == nil {
 			t.Fatal("a body over the cap must fail")
 		}
-		if err != ErrStaticTooLarge {
+		if !errors.Is(err, ErrStaticTooLarge) {
 			t.Errorf("err = %v, want ErrStaticTooLarge", err)
 		}
 	})

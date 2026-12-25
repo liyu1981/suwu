@@ -321,9 +321,7 @@ func TestSplitLinesKeepsEmptyFramesSafe(t *testing.T) {
 	if got := splitLines(nil); len(got) != 0 {
 		t.Errorf("nil -> %v", got)
 	}
-	select {
-	case <-time.After(time.Millisecond):
-	}
+	time.Sleep(time.Millisecond)
 	if _, err := net.Listen("tcp", "127.0.0.1:0"); err != nil {
 		t.Fatal(err)
 	}

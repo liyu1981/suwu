@@ -19,6 +19,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -284,7 +285,7 @@ func (s *Server) handleBaikalTodoRead(w http.ResponseWriter, r *http.Request) {
 	defer unlock()
 
 	file, err := s.readTodoFile(r, spaceID)
-	if err == errSpaceNotFound {
+	if errors.Is(err, errSpaceNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
 		return
 	}
@@ -384,7 +385,7 @@ func (s *Server) handleBaikalTodoWrite(w http.ResponseWriter, r *http.Request) {
 	}
 
 	dir, err := s.baikalSpaceDir(r, req.SpaceID)
-	if err == errSpaceNotFound {
+	if errors.Is(err, errSpaceNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
 		return
 	}

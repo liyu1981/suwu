@@ -17,18 +17,6 @@ import (
 	"strings"
 )
 
-// payloadAlways are the files every extension must ship, plus the small
-// documentation that belongs with an installed item.
-var payloadAlways = map[string]bool{
-	"package.json":           true,
-	"index.js":               true,
-	"README.md":              true,
-	"LICENSE":                true,
-	"NOTICE":                 true,
-	"THIRD_PARTY_NOTICES":    true,
-	"THIRD_PARTY_NOTICES.md": true,
-}
-
 // payloadSkipPrefixes are never part of an install: build inputs, dependency
 // trees, VCS data, and caches.
 var payloadSkipPrefixes = []string{
@@ -115,8 +103,6 @@ func (t *skipTally) add(reason string) {
 	t.files++
 	t.reasons[reason]++
 }
-
-func (t *skipTally) empty() bool { return t.files == 0 }
 
 // String renders the tally for the summary line, e.g.
 // "node_modules 1342, src 6, pnpm-lock.yaml 1".

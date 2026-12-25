@@ -494,12 +494,12 @@ func copySuwuToSuwu(src, destDir string, recursive, overwrite bool) error {
 		if !recursive {
 			return errors.New("source is a directory; enable recursive copy")
 		}
-		return copySuwuDir(src, dest, overwrite)
+		return copySuwuDir(src, dest)
 	}
 	return copySuwuFile(src, dest, overwrite)
 }
 
-func copySuwuDir(src, destDir string, overwrite bool) error {
+func copySuwuDir(src, destDir string) error {
 	return filepath.Walk(src, func(p string, info os.FileInfo, err error) error {
 		if err != nil {
 			return err

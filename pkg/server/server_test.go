@@ -157,7 +157,7 @@ func readServerReady(t *testing.T, conn *websocket.Conn, ctx context.Context, ma
 
 func waitForReady(t *testing.T, conn *websocket.Conn, ctx context.Context, marker string) bool {
 	attachment, seenMarker := readServerReady(t, conn, ctx, marker)
-	ack, _ := json.Marshal(map[string]interface{}{"type": "ready", "attachment": attachment})
+	ack, _ := json.Marshal(map[string]any{"type": "ready", "attachment": attachment})
 	if err := conn.Write(ctx, websocket.MessageText, ack); err != nil {
 		t.Fatalf("ack ready: %v", err)
 	}

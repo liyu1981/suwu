@@ -66,7 +66,7 @@ func Main(bundle fs.FS, launcherVersion string, argv []string) int {
 		printVersion(bundle, launcherVersion)
 		return 0
 	}
-	res, prepared, err := prepare(opt)
+	_, prepared, err := prepare(opt)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "suwu-max: %v\n", err)
 		return 1
@@ -76,7 +76,7 @@ func Main(bundle fs.FS, launcherVersion string, argv []string) int {
 		return 0
 	}
 
-	res, err = Install(bundle, opt)
+	res, err := Install(bundle, opt)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "suwu-max: %v\n", err)
 		return 1

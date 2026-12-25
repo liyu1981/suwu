@@ -19,6 +19,10 @@ import (
 // restoreSessions fills a Server's registry from the data directory. A failure
 // is logged and ignored: sessions are a convenience layer over the password, and
 // a corrupt file must never stop the server from starting.
+//
+// The registry is rewritten after a mutation (create, rotate, revoke) rather than
+// on every request: the sliding expiry of a session in use is a few minutes of
+// drift, and rewriting a file on every API call would not be worth it.
 func restoreSessions(cfg *auth.Config, dataDir string) {
 	if dataDir == "" || cfg == nil || cfg.Sessions == nil {
 		return
@@ -34,36 +38,6 @@ func restoreSessions(cfg *auth.Config, dataDir string) {
 			slog.Warn("could not save login sessions", "error", err)
 		}
 	})
-}
-
-// loadSessions is kept for callers that hold a Server.
-func (s *Server) loadSessions() {
-	if s.dataDir == "" || s.cfg == nil || s.cfg.Sessions == nil {
-		return
-	}
-	sessions, err := auth.LoadSessions(s.dataDir, s.cfg.PasswordHash, time.Now())
-	if err != nil {
-		slog.Warn("could not load login sessions", "error", err)
-		return
-	}
-	s.cfg.Sessions.Restore(sessions)
-	if len(sessions) > 0 {
-		slog.Debug("login sessions restored", "count", len(sessions))
-	}
-	s.cfg.Sessions.OnChange(s.saveSessions)
-}
-
-// saveSessions persists the registry. It is called after a mutation (create,
-// rotate, revoke) rather than on every request: the sliding expiry of a session
-// in use is a few minutes of drift, and rewriting a file on every API call would
-// not be worth it.
-func (s *Server) saveSessions() {
-	if s.dataDir == "" || s.cfg == nil || s.cfg.Sessions == nil {
-		return
-	}
-	if err := auth.SaveSessions(s.dataDir, s.cfg.PasswordHash, s.cfg.Sessions.Snapshot()); err != nil {
-		slog.Warn("could not save login sessions", "error", err)
-	}
 }
 
 // Sessions returns the live sessions, for the CLI's `suwu auth ls`.

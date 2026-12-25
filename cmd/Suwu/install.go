@@ -223,7 +223,7 @@ func installCmd(args []string) error {
 		fmt.Println("\n  Nothing selected.")
 		return nil
 	}
-	if !f.force && f.confirmReplace(selected, dataDir) == false {
+	if !f.force && !f.confirmReplace(selected, dataDir) {
 		fmt.Println("  Cancelled. No changes were made.")
 		return nil
 	}

@@ -506,7 +506,7 @@ func (s *Stage) commit(target string, force bool) error {
 		if backup != "" {
 			// Put the previous install back before reporting.
 			if restoreErr := os.Rename(backup, target); restoreErr != nil {
-				return fmt.Errorf("install failed: %w (and restoring %s failed: %v)", err, target, restoreErr)
+				return fmt.Errorf("install failed: %w (and restoring %s failed: %w)", err, target, restoreErr)
 			}
 		}
 		return fmt.Errorf("install: %w", err)

@@ -52,12 +52,12 @@ type ColumnMeta struct {
 
 // QueryResult holds the output of a SQL execution.
 type QueryResult struct {
-	Columns      []ColumnMeta    `json:"columns"`
-	Rows         [][]interface{} `json:"rows"`
-	RowsAffected int64           `json:"rowsAffected"`
-	Milliseconds int64           `json:"milliseconds"`
-	Error        string          `json:"error,omitempty"`
-	Truncated    bool            `json:"truncated"`
+	Columns      []ColumnMeta `json:"columns"`
+	Rows         [][]any      `json:"rows"`
+	RowsAffected int64        `json:"rowsAffected"`
+	Milliseconds int64        `json:"milliseconds"`
+	Error        string       `json:"error,omitempty"`
+	Truncated    bool         `json:"truncated"`
 }
 
 // TableInfo for schema browsing.
@@ -268,7 +268,7 @@ func normalizeResult(r *QueryResult) *QueryResult {
 		r.Columns = []ColumnMeta{}
 	}
 	if r.Rows == nil {
-		r.Rows = [][]interface{}{}
+		r.Rows = [][]any{}
 	}
 	return r
 }
@@ -309,15 +309,15 @@ func executeSelect(ctx context.Context, db *sql.DB, query string, start time.Tim
 		}
 	}
 
-	resultRows := make([][]interface{}, 0)
+	resultRows := make([][]any, 0)
 	truncated := false
 	for rows.Next() {
 		if len(resultRows) >= MaxRows {
 			truncated = true
 			break
 		}
-		values := make([]interface{}, len(columns))
-		valuePtrs := make([]interface{}, len(columns))
+		values := make([]any, len(columns))
+		valuePtrs := make([]any, len(columns))
 		for i := range values {
 			valuePtrs[i] = &values[i]
 		}

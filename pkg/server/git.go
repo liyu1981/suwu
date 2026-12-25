@@ -510,7 +510,7 @@ func (s *Server) handleGitCommitDetails(w http.ResponseWriter, r *http.Request) 
 	// Handle uncommitted changes specially
 	if hash == "UNCOMMITTED" {
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]interface{}{
+		json.NewEncoder(w).Encode(map[string]any{
 			"hash":        "UNCOMMITTED",
 			"parents":     []string{},
 			"author":      "*",
@@ -557,7 +557,7 @@ func (s *Server) handleGitBranches(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp := map[string]interface{}{
+	resp := map[string]any{
 		"branches": branches,
 		"current":  current,
 	}

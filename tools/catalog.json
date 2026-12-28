@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-21",
+  "updatedAt": "2026-12-29",
   "tools": [
     {
       "name": "rg",
@@ -658,6 +658,64 @@
           "entries": [
             {
               "file": "dtui",
+              "mode": "0755"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "bat",
+      "label": "bat",
+      "version": "0.27.0",
+      "summary": "Cat with syntax highlighting and git integration; the pager for reading code.",
+      "homepage": "https://github.com/sharkdp/bat",
+      "license": "MIT OR Apache-2.0",
+      "platforms": {
+        "linux-amd64": {
+          "archive": "tar.gz",
+          "url": "https://github.com/sharkdp/bat/releases/download/v0.27.0/bat-v0.27.0-x86_64-unknown-linux-musl.tar.gz",
+          "sha256": "350b244087c555d316f82c3c2ee45e3273b4dac2530890be892452eb8aa3d22c",
+          "strip": 1,
+          "entries": [
+            {
+              "file": "bat",
+              "mode": "0755"
+            }
+          ]
+        },
+        "linux-arm64": {
+          "archive": "tar.gz",
+          "url": "https://github.com/sharkdp/bat/releases/download/v0.27.0/bat-v0.27.0-aarch64-unknown-linux-musl.tar.gz",
+          "sha256": "4a071fc6bcf3cd6eca70981b172cf0f0e25ba8caa286daddaf4303576172f9bd",
+          "strip": 1,
+          "entries": [
+            {
+              "file": "bat",
+              "mode": "0755"
+            }
+          ]
+        },
+        "darwin-amd64": {
+          "archive": "tar.gz",
+          "url": "https://github.com/sharkdp/bat/releases/download/v0.27.0/bat-v0.27.0-x86_64-apple-darwin.tar.gz",
+          "sha256": "29029a4aaecef1ec873aa319047bf70803026bd3eaff664011fff650f73355f9",
+          "strip": 1,
+          "entries": [
+            {
+              "file": "bat",
+              "mode": "0755"
+            }
+          ]
+        },
+        "darwin-arm64": {
+          "archive": "tar.gz",
+          "url": "https://github.com/sharkdp/bat/releases/download/v0.27.0/bat-v0.27.0-aarch64-apple-darwin.tar.gz",
+          "sha256": "3bd50d70e1a2c52c57b4ffaaee3113595ec970604bf1b4e2e0992e3e1752c23b",
+          "strip": 1,
+          "entries": [
+            {
+              "file": "bat",
               "mode": "0755"
             }
           ]

@@ -1,6 +1,7 @@
 # Code Explorer — LSP Support Plan
 
-Status: proposed (no code yet).
+Status: P0 (catalog, installer, settings) and P1 (server bridge) implemented;
+P2 (editor) and P3 (polish) pending.
 
 ## 1. Goal
 
@@ -39,7 +40,7 @@ New/moved pieces:
   `off | starting | ready | error` for the active tab's language.
 - **Switching on**: the client resolves the tile's workspace root (the tile's
   `dir` param, or the common base directory of open tabs) and opens
-  `/api/lsp/ws?pane=…&lang=…&root=…`. The server spawns the server binary from
+  `/ws/lsp?pane=…&lang=…&root=…&token=…`. The server spawns the server binary from
   `~/.suwu/lib/lsp/<tool>/` (see §4a) and binds the session to that `paneId`.
 - **Switching off**: send LSP `shutdown` + `exit`, close the socket, reap the
   process.
@@ -233,7 +234,7 @@ same way, so the shape carries over:
    the `/api/lsp/servers*` endpoints and install engine, `pkg/lsp/registry.go`, and
    the Language Servers section in Code Explorer settings. Delivers installable
    servers with no editor wiring; testable on its own.
-2. **P1 — server bridge**: `pkg/lsp` manager + `/api/lsp/ws`, shutdown/reap
+2. **P1 — server bridge**: `pkg/lsp` manager + `/ws/lsp`, shutdown/reap
    semantics, Go tests using a tiny fake LSP server to prove no process
    outlives a closed socket.
 3. **P2 — editor**: `monaco-languageclient` wrapper, toolbar toggle,

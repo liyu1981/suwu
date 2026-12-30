@@ -168,6 +168,18 @@ func (c *Catalog) Find(name string) (*Server, bool) {
 	return nil, false
 }
 
+// FindForLanguage returns the first server that claims the language.
+func (c *Catalog) FindForLanguage(lang string) (*Server, bool) {
+	for i := range c.Servers {
+		for _, l := range c.Servers[i].Languages {
+			if l == lang {
+				return &c.Servers[i], true
+			}
+		}
+	}
+	return nil, false
+}
+
 // For returns the catalog platform entry for a target, if any.
 func (s *Server) For(goos, goarch string) (Platform, bool) {
 	p, ok := s.Platforms[PlatformKey(goos, goarch)]

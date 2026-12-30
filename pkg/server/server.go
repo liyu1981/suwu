@@ -27,6 +27,7 @@ import (
 	"suwu/pkg/dropbox"
 	"suwu/pkg/forward"
 	"suwu/pkg/lives2d"
+	"suwu/pkg/lsp"
 	"suwu/pkg/notify"
 	"suwu/pkg/session"
 	"suwu/pkg/sftp"
@@ -132,6 +133,8 @@ type Server struct {
 	// lspBusy makes the Code Explorer's language-server page install one
 	// server at a time.
 	lspBusy lspBusy
+	// lspMgr owns the language server processes the Code Explorer attaches to.
+	lspMgr *lsp.Manager
 	// caCertDER is the local CA certificate (DER) served at /ca.crt so a phone
 	// can install it and stop warning about the self-signed certificate. Nil
 	// when this server does not run HTTPS behind Suwu's own CA.
@@ -184,6 +187,7 @@ func New(cfg *auth.Config, assetsFS fs.FS, sessions *session.Manager, nl *notify
 	return &Server{
 		cfg:         cfg,
 		baikal:      newBaikalCores(),
+		lspMgr:      lsp.NewManager(dataDir),
 		todoStats:   newTodoStatCache(),
 		baikalTabs:  newBaikalTabsStore(dataDir),
 		todoLocks:   newTodoWriteLocks(),
@@ -311,6 +315,10 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/ws/baikal/attach" {
 		s.handleBaikalAttach(w, r)
+		return
+	}
+	if r.URL.Path == "/ws/lsp" {
+		s.handleLspWS(w, r)
 		return
 	}
 

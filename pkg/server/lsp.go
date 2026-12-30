@@ -8,6 +8,9 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/coder/websocket"
+
+	"suwu/pkg/auth"
 	"suwu/pkg/lsp"
 )
 
@@ -187,6 +190,41 @@ func (s *Server) handleLspServersUninstall(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"name": res.Name, "version": res.Version})
+}
+
+// handleLspWS serves /ws/lsp: the browser's Language Client attaches here and
+// the server proxies JSON-RPC to a language server process rooted at the tile's
+// workspace. Query: pane (tile id), lang, root (absolute workspace path),
+// token.
+func (s *Server) handleLspWS(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	d := auth.ValidateWebSocketRequest(s.cfg, r.Host, r.Header.Get("Origin"), q.Get("token"))
+	if !d.OK {
+		slogWarnWSRejected(r, d)
+		writePlain(w, d.Status, d.Reason)
+		return
+	}
+	s.clients.Touch(r.RemoteAddr)
+
+	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{InsecureSkipVerify: true})
+	if err != nil {
+		return
+	}
+	defer func() { conn.CloseNow() }()
+	conn.SetReadLimit(lsp.MaxMessageBytes + 1024)
+
+	if err := s.lspMgr.Attach(r.Context(), conn, q.Get("pane"), q.Get("lang"), q.Get("root")); err != nil {
+		// Pre-spawn failures (not installed, bad root, too many servers) are
+		// announced as a close frame the client can show.
+		_ = conn.Write(r.Context(), websocket.MessageText, mustJSON(map[string]any{
+			"__suwu": "close",
+			"reason": err.Error(),
+		}))
+		conn.CloseNow()
+		return
+	}
+	// Attach ended the session; the connection is already torn down.
+	conn.CloseNow()
 }
 
 // writeLspError maps an installer error onto a status code, mirroring

@@ -10,9 +10,9 @@ Add optional Language Server Protocol support to the Code Explorer tile.
   user). When the user closes a code explorer tile, its LSP process is turned
   off.
 - First batch of languages: **Rust, Python, TypeScript/JavaScript, Go, Zig**.
-- Suwu **installs the LSP server binaries itself** (via the existing tools
-  catalog), and presents the language servers in the Code Explorer app
-  settings.
+- Suwu **installs the LSP server binaries itself** (via a separate LSP catalog,
+  not `tools/catalog.json`), and presents the language servers in the Code
+  Explorer app settings.
 
 ## 2. Where it lives
 
@@ -26,9 +26,9 @@ New/moved pieces:
 
 | Piece | Location |
 |---|---|
-| LSP process manager + language registry | `pkg/lsp/` (new package) |
+| LSP process manager + install engine | `pkg/lsp/` (new package) |
 | HTTP/WS endpoints | `pkg/server/lsp.go` |
-| Catalog entries for server binaries | `tools/catalog.json` |
+| Catalog of server binaries | `lsp/catalog.json` (new; embedded like `tools/catalog.json`) |
 | LSP client + Monaco wiring | `frontend/src/lsp/` (new dir) |
 | Toolbar toggle, status, settings UI | `frontend/src/components/codeexplorer/*`, `frontend/src/components/dialogs/CodeExplorerSettings.tsx` |
 
@@ -40,7 +40,7 @@ New/moved pieces:
 - **Switching on**: the client resolves the tile's workspace root (the tile's
   `dir` param, or the common base directory of open tabs) and opens
   `/api/lsp/ws?pane=…&lang=…&root=…`. The server spawns the server binary from
-  `~/.suwu/bin` and binds the session to that `paneId`.
+  `~/.suwu/lib/lsp/<tool>/` (see §4a) and binds the session to that `paneId`.
 - **Switching off**: send LSP `shutdown` + `exit`, close the socket, reap the
   process.
 - **Tile close**: the iframe sends a bye on `pagehide`/unmount and closes the
@@ -68,7 +68,7 @@ both the server and the settings UI:
 |---|---|---|---|---|---|
 | `rust` | `rust-analyzer` | `rust-analyzer` | prebuilt GitHub binary (`archive: none`) | Rust toolchain on PATH (manual) | `Cargo.toml` |
 | `python` | `ty` (`ty server`) | `ty` | prebuilt GitHub binary (`archive: none`, like ruff/uv) | none for the server; Python interpreter only for project env resolution (`.venv` auto-detected) | `pyproject.toml`, `setup.py`, `.git` |
-| `typescript`, `javascript` | `tsrs --lsp -stdio` (VoidZero/oxc, Rust port of the TypeScript 7 compiler + language server) | `tsrs` | pinned `@tsrs/<platform>` npm registry tarball (native binary + default `.d.ts` libs), prefix install | none (native binary, no Node needed to run) | `tsconfig.json`, `jsconfig.json`, `package.json`, `.git` |
+| `typescript`, `javascript` | `tsrs --lsp -stdio` (VoidZero/oxc, Rust port of the TypeScript 7 compiler + language server) | `tsrs` | pinned `@tsrs/<platform>` npm registry tarball (native binary + default `.d.ts` libs) | none (native binary, no Node needed to run) | `tsconfig.json`, `jsconfig.json`, `package.json`, `.git` |
 | `go` | `rs-gopls` (Rust LSP for Go) | `rs-gopls` | prebuilt GitHub release tarball (`archive: tar.gz`) | Go SDK on PATH (rs-gopls needs a Go toolchain at runtime) | `go.work`, `go.mod`, `.git` |
 | `zig` | `zls` | `zls` | prebuilt GitHub binary | Zig (for version matching; zls checks the zig version at start) | `build.zig`, `.git` |
 
@@ -77,8 +77,8 @@ Notes:
 - `frontend/src/components/codeexplorer/languages.ts` currently has no `zig`
   mapping; add `.zig → zig` (and `.zon` if cheap).
 - **Python uses `ty` (Astral)**, launched as `ty server`. It ships standalone
-  prebuilt binaries on GitHub releases (`astral-sh/ty`), so it fits the
-  existing catalog with no new install kind and needs no Python toolchain to
+  prebuilt binaries on GitHub releases (`astral-sh/ty`), so it is a plain
+  catalog row and needs no Python toolchain to
   run. It is still pre-1.0: pin an exact version in the catalog, and expect the
   pin to move occasionally. Project environment resolution (virtualenv, python
   version) uses the workspace's `.venv`/`pyproject.toml`; the discovered
@@ -99,11 +99,9 @@ Notes:
     just a different URL.
   - The platform package is more than one file: the native binary **plus** the
     TypeScript default `.d.ts` libraries at the package root, and `tsrs`
-    expects them beside the binary. The catalog today only copies executables
-    into `~/.suwu/bin`, so it needs a small **prefix install kind**: unpack a
-    pinned tarball under `~/.suwu/lib/<tool>/` keeping its layout. **Nothing is
-    exposed in `~/.suwu/bin`** — see §4a. This replaces the earlier, more
-    general "npm kind" idea and also future-proofs other multi-file tools.
+    expects them beside the binary. So the LSP catalog's install step unpacks a
+    pinned tarball into `~/.suwu/lib/lsp/<tool>/` keeping its internal layout
+    (§4a.1) — nothing is exposed in `~/.suwu/bin`.
   - `tsrs` versions track the TypeScript version it ports (majors/minors follow
     TypeScript: `7.1.x`), so pin an exact version in the catalog and expect the
     pin to move as TypeScript 7 ships.
@@ -127,16 +125,16 @@ Notes:
     prebuilt.
   - Pin an exact version in the catalog; the project is young (`v0.1.x`), so
     expect the pin to move and re-check the launch flags then.
-- `rust-analyzer` and `zls` are pinned prebuilts, so they fit today's catalog
-  with no schema change. `zls` must match the local `zig`; the registry stores
-  a supported version and the UI warns on mismatch.
+- `rust-analyzer` and `zls` are pinned prebuilts, so they are plain catalog
+  rows. `zls` must match the local `zig`; the catalog entry stores a supported
+  version and the UI warns on mismatch.
 
-## 4a. Install location — `~/.suwu/lib/<tool>/`
+## 4a. Install location — `~/.suwu/lib/lsp/<tool>/`
 
-LSP server binaries are installed under `~/.suwu/lib/<tool>/` and are **not**
+LSP server binaries are installed under `~/.suwu/lib/lsp/<tool>/` and are **not**
 placed in `~/.suwu/bin` (no symlink, no shim, nothing on `PATH`). Suwu's LSP
-registry knows the per-tool path and launches it directly, so nothing needs to
-be discoverable by name.
+registry knows the per-server path and launches it directly, so nothing needs
+to be discoverable by name.
 
 Why: `~/.suwu/bin` is the user-facing tool bin directory that the Tools
 settings screen scans — LSP servers living there would show up as everyday
@@ -144,15 +142,27 @@ CLI tools (and could collide with a user-installed `gopls`, `tsrs`, etc.).
 Keeping them in `~/.suwu/lib/<tool>/` keeps that screen unambiguous: language
 servers appear only in **Code Explorer → Settings → Language Servers**.
 
-- `tools/catalog.json` rows for LSP servers carry an `lsp` marker (or are
-  referenced from `pkg/lsp/registry.go`); the generic Tools screen skips those
-  rows, the Code Explorer settings section lists them.
-- The catalog needs a **prefix install kind** for this: unpack the pinned
-  tarball into `~/.suwu/lib/<tool>/` keeping its internal layout, and record it
-  in the stamp. Single-binary servers (`rust-analyzer`, `ty`, `rs-gopls`, `zls`)
-  can use the same kind, with just one entry — one install path for all LSP
-  tools, none of them in `~/.suwu/bin`.
-- Uninstall removes `~/.suwu/lib/<tool>/` and its stamp.
+### 4a.1 A separate LSP catalog — `lsp/catalog.json`
+
+LSP servers are **not tools** and do not go into `tools/catalog.json`. A new
+`lsp/catalog.json` holds them; suwu already embeds and installs `tools/` the
+same way, so the shape carries over:
+
+- `lsp/catalog.json` is embedded in the Go binary (like `tools/catalog.json`),
+  validated at startup, and served through new endpoints: `GET /api/lsp/servers`,
+  `POST /api/lsp/servers/install`, `POST /api/lsp/servers/uninstall`.
+- Schema: per entry — `name`, `label`, `version`, pinned per-platform download
+  (`url`, `sha256`, `archive`, `strip`), the executable path within the
+  extracted tree, and `requires` (Go SDK / Zig / Rust toolchain). It mirrors
+  the tools catalog's pinned-archive design but installs into
+  `~/.suwu/lib/lsp/<tool>/` instead of `~/.suwu/bin`, keeping the internal
+  tarball layout (needed for `tsrs`'s `.d.ts` libs).
+- The generic Tools settings screen does not list these servers at all — no
+  `lsp` marker or filtering needed, since the data simply isn't there. The
+  language servers live only in **Code Explorer → Settings → Language Servers**.
+- Uninstall removes `~/.suwu/lib/lsp/<tool>/` and its stamp.
+- The tools catalog stays untouched, so its release builders and `suwu-max`
+  bundling are unaffected.
 
 ## 5. Settings surface
 
@@ -161,10 +171,10 @@ servers appear only in **Code Explorer → Settings → Language Servers**.
 - One row per registry entry: language name, server name, status badge
   **Installed (version) / Not installed / Running / Failed**, and an **Install**
   button.
-- Reuses the existing `/api/tools` endpoints (list / install / uninstall /
-  refresh in `pkg/server/tools.go`) — the registry references catalog tool
-  names (or `tools/catalog.json` gains an `lsp` grouping field), so there is one
-  installer and one progress/failure UI.
+- Served by the new `/api/lsp/servers*` endpoints backed by `lsp/catalog.json`
+  (§4a.1). The install engine can reuse `pkg/tools`' verified-download/stamp
+  logic (same pinned-archive rules) but writes under `~/.suwu/lib/lsp/`; the
+  Tools screen is unaffected because these entries live in their own catalog.
 - Rows whose prerequisite is missing (Go SDK / Zig / Rust; not Python or
   TS/JS — `ty` and `tsrs` are standalone native binaries) show the
   prerequisite hint instead of a broken Install button — the same pattern the
@@ -219,8 +229,8 @@ servers appear only in **Code Explorer → Settings → Language Servers**.
 
 ## 8. Phases
 
-1. **P0 — catalog & registry**: add the five entries to `tools/catalog.json`,
-   the prefix install kind (for `tsrs`; if accepted), `pkg/lsp/registry.go`, and
+1. **P0 — catalog & registry**: add `lsp/catalog.json` with the five entries,
+   the `/api/lsp/servers*` endpoints and install engine, `pkg/lsp/registry.go`, and
    the Language Servers section in Code Explorer settings. Delivers installable
    servers with no editor wiring; testable on its own.
 2. **P1 — server bridge**: `pkg/lsp` manager + `/api/lsp/ws`, shutdown/reap

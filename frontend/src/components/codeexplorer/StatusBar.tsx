@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { LspSession } from './useLsp';
 
 interface StatusBarProps {
   path: string | null;
@@ -12,6 +13,8 @@ interface StatusBarProps {
   canReload: boolean;
   onSave: () => void;
   onReload: () => void;
+  /** The tile's language-server session; the chip appears once it is on. */
+  lsp?: LspSession | null;
 }
 
 const btn =
@@ -29,6 +32,7 @@ export function StatusBar({
   canReload,
   onSave,
   onReload,
+  lsp,
 }: StatusBarProps) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
@@ -54,6 +58,26 @@ export function StatusBar({
       : showSaved
         ? t('codeExplorer.saved')
         : t('codeExplorer.allSaved');
+
+  // The chip's tooltip: a known precondition error is translated, anything
+  // else is the server's own message (already user-facing).
+  const lspErrorKey: Record<string, string> = {
+    noFile: 'codeExplorer.lsp.noFile',
+    noLanguage: 'codeExplorer.lsp.noLanguage',
+    noRoot: 'codeExplorer.lsp.noRoot',
+  };
+  const lspTitle = lsp
+    ? [
+        lsp.status.error
+          ? lspErrorKey[lsp.status.error]
+            ? t(lspErrorKey[lsp.status.error])
+            : lsp.status.error
+          : '',
+        t('codeExplorer.lsp.restart'),
+      ]
+        .filter(Boolean)
+        .join(' — ')
+    : '';
 
   const copyPath = () => {
     if (!path) return;
@@ -108,6 +132,31 @@ export function StatusBar({
       )}
 
       {language && <span className="shrink-0">{language}</span>}
+      {lsp && lsp.status.state !== 'off' && (
+        <button
+          type="button"
+          onClick={lsp.restart}
+          title={lspTitle}
+          className="flex shrink-0 items-center gap-1 rounded px-1 py-0.5 transition hover:bg-white/10 hover:text-white/80"
+        >
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              lsp.status.state === 'ready'
+                ? 'bg-emerald-400'
+                : lsp.status.state === 'starting'
+                  ? 'animate-pulse bg-sky-400'
+                  : 'bg-red-400'
+            }`}
+          />
+          <span>
+            {lsp.status.state === 'ready'
+              ? t('codeExplorer.lsp.ready', { server: lsp.status.server ?? 'LSP' })
+              : lsp.status.state === 'starting'
+                ? t('codeExplorer.lsp.starting')
+                : t('codeExplorer.lsp.error')}
+          </span>
+        </button>
+      )}
       {path && <span className="shrink-0">{t('codeExplorer.cursor', { line, column })}</span>}
       <span className="shrink-0">{status}</span>
       {canReload && (

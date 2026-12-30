@@ -15,6 +15,7 @@ import {
   type SearchSelection,
 } from './search';
 import { looksBinary, normalizeRanges, type HighlightRange } from './spec';
+import { useLspSession, type LspSession } from './useLsp';
 import type { CodeFileSpec } from '../../store/notifications';
 import type { CodeExplorerSessionState } from '../../wm/sessionState';
 
@@ -80,6 +81,15 @@ export interface CodeExplorer {
     options?: OpenPathOptions,
   ) => Promise<OpenPathResult>;
   openNewFile: (path: string) => void;
+  /** The tile's language-server session (off unless the user switches it on). */
+  lsp: LspSession;
+}
+
+/** Identity handed to the hook by the tile: which pane this iframe is and
+ * the workspace root `suwu code <dir>` established, if any. */
+export interface CodeExplorerTile {
+  paneId: string | null;
+  tileDefaultDir: string | null;
 }
 
 /**
@@ -92,6 +102,7 @@ export function useCodeExplorer(
   restoreSpecs: CodeFileSpec[],
   /** The file tree's open state, reported back with the tabs. */
   treeOpen = false,
+  tile: CodeExplorerTile = { paneId: null, tileDefaultDir: null },
 ): CodeExplorer {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor | null>(null);
@@ -129,6 +140,7 @@ export function useCodeExplorer(
   const savingTabs = useRef(new Set<string>());
 
   const report = useReportTileState();
+  const lspRef = useRef<LspSession | null>(null);
 
   const applyDecorations = useCallback((tab: CodeTab) => {
     const ranges = normalizeRanges(tab.ranges, tab.model.getLineCount());
@@ -265,6 +277,17 @@ export function useCodeExplorer(
     [activate, openPath],
   );
 
+  // The language-server session lives beside the tabs it serves; the ref lets
+  // save() and the toolbar IPC reach it without re-creating callbacks.
+  const lsp = useLspSession({
+    paneId: tile.paneId,
+    tileDefaultDir: tile.tileDefaultDir,
+    tabs,
+    activeId,
+    onNavigate: openLocation,
+  });
+  lspRef.current = lsp;
+
   const openNewFile = useCallback(
     (path: string) => {
       path = normalizeCodePath(path);
@@ -326,6 +349,7 @@ export function useCodeExplorer(
       }
       const isDirty = completeSave(tab, submittedVersionId, body?.mtimeMs);
       if (isDirty === null) return;
+      lspRef.current?.didSave(tab.path);
       setErrors((prev) => ({ ...prev, [tabId]: undefined }));
       setDirty((prev) => ({ ...prev, [tabId]: isDirty }));
       setSavedAt(Date.now());
@@ -599,6 +623,7 @@ export function useCodeExplorer(
       else if (data?.type === 'code-reload') void reloadRef.current();
       else if (data?.type === 'code-open') setOpenSignal((value) => value + 1);
       else if (data?.type === 'code-search') setSearchSignal((value) => value + 1);
+      else if (data?.type === 'code-lsp-toggle') lspRef.current?.toggle();
     };
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);
@@ -628,5 +653,6 @@ export function useCodeExplorer(
     reload: (id?: string) => void reload(id),
     openPath,
     openNewFile,
+    lsp,
   };
 }

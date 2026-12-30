@@ -525,6 +525,17 @@
     "baikalDesc": "herdr-core 客户端：空间与智能体，每个标签页一个已连接的终端"
   },
   "codeExplorer": {
+    "lsp": {
+      "button": "语言服务器（LSP）",
+      "off": "关闭 LSP",
+      "starting": "LSP 启动中\u2026",
+      "ready": "LSP：{{server}}",
+      "error": "LSP 错误",
+      "restart": "点击重启",
+      "noFile": "打开文件后才能启动语言服务器",
+      "noLanguage": "此文件类型没有语言服务器",
+      "noRoot": "此卡片没有工作区根目录"
+    },
     "search": {
       "title": "查找出现位置",
       "open": "在目录中搜索文件",

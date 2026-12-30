@@ -128,14 +128,35 @@ func TestAttachHandshakeAndCleanDetach(t *testing.T) {
 		t.Fatalf("upgrade failed: %d", resp.StatusCode)
 	}
 
-	// initialize -> result with capabilities.
+	// initialize -> result with capabilities. The bridge announces the server
+	// with a control frame first; skip it.
 	initReq := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}`
 	if err := conn.Write(context.Background(), websocket.MessageText, []byte(initReq)); err != nil {
 		t.Fatal(err)
 	}
-	_, data, err := conn.Read(context.Background())
-	if err != nil {
-		t.Fatal(err)
+	var data []byte
+	var sawStart bool
+	for {
+		_, frame, err := conn.Read(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(frame), "__suwu") {
+			// The bridge announces the server before anything else.
+			var ctrl struct {
+				Suwu   string `json:"__suwu"`
+				Server string `json:"server"`
+			}
+			if json.Unmarshal(frame, &ctrl) == nil && ctrl.Suwu == "start" && ctrl.Server == "fake" {
+				sawStart = true
+			}
+			continue
+		}
+		data = frame
+		break
+	}
+	if !sawStart {
+		t.Fatal("no start announcement frame")
 	}
 	var msg struct {
 		ID     int `json:"id"`
@@ -223,12 +244,17 @@ func TestServerCrashAnnouncesAndEndsSession(t *testing.T) {
 	h := startWS(t, m)
 
 	conn, _ := h.dial("pane1", "fake", root)
-	// The crash is announced as a control frame before the socket ends.
-	_, data, err := conn.Read(context.Background())
-	if err == nil {
+	// The crash is announced as a control frame before the socket ends; the
+	// bridge's start announcement may arrive first.
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		_, data, err := conn.Read(context.Background())
+		if err != nil {
+			break
+		}
 		var ctrl map[string]any
 		if json.Unmarshal(data, &ctrl) == nil && ctrl["__suwu"] == "close" {
-			// expected
+			break
 		}
 	}
 	select {

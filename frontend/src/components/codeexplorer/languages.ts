@@ -50,6 +50,8 @@ const BY_EXTENSION: Record<string, string> = {
   kt: 'kotlin',
   kts: 'kotlin',
   swift: 'swift',
+  zig: 'zig',
+  zon: 'zig',
   scala: 'scala',
   r: 'r',
   pl: 'perl',

@@ -527,6 +527,17 @@
     "baikalDesc": "herdr-core client: spaces and agents, one attached terminal per tab"
   },
   "codeExplorer": {
+    "lsp": {
+      "button": "Language server (LSP)",
+      "off": "Turn off LSP",
+      "starting": "LSP starting\u2026",
+      "ready": "LSP: {{server}}",
+      "error": "LSP error",
+      "restart": "Click to restart",
+      "noFile": "Open a file to start the language server",
+      "noLanguage": "No language server for this file type",
+      "noRoot": "No workspace root for this tile"
+    },
     "search": {
       "title": "Find Occurrences",
       "open": "Search files in directory",

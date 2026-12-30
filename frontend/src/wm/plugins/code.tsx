@@ -3,6 +3,7 @@
  * Multi-tab Monaco editor with optional line highlighting.
  */
 
+import { useEffect, useState } from 'react';
 import i18n from '../../i18n';
 import { FolderOpenIcon, RefreshIcon, SearchIcon } from '../../components/icons';
 import { registerTilePlugin, type TileRenderContext, type ToolbarContext } from '../tilePlugins';
@@ -15,6 +16,72 @@ function post(paneId: string, type: string): void {
     `iframe[data-pane="${paneId}"]`,
   ) as HTMLIFrameElement | null;
   iframe?.contentWindow?.postMessage({ type }, '*');
+}
+
+/** The LSP button's state, reported by the tile iframe. */
+interface LspToolbarState {
+  state: 'off' | 'starting' | 'ready' | 'error';
+  server?: string;
+  error?: string;
+}
+
+function LspButton({ paneId }: { paneId: string }) {
+  const [lsp, setLsp] = useState<LspToolbarState>({ state: 'off' });
+
+  // The iframe reports its language-server status; only messages from this
+  // pane's iframe count.
+  useEffect(() => {
+    const onMsg = (e: MessageEvent) => {
+      const data = e.data as { type?: string; status?: LspToolbarState } | undefined;
+      if (data?.type !== 'code-lsp-status' || !data.status) return;
+      const iframe = document.querySelector(
+        `iframe[data-pane="${paneId}"]`,
+      ) as HTMLIFrameElement | null;
+      if (iframe && e.source !== iframe.contentWindow) return;
+      setLsp(data.status);
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+  }, [paneId]);
+
+  const on = lsp.state !== 'off';
+  const title = on
+    ? lsp.state === 'error'
+      ? `${lsp.error ?? i18n.t('codeExplorer.lsp.error')} — ${i18n.t('codeExplorer.lsp.off')}`
+      : `${lsp.server ?? 'LSP'} — ${i18n.t('codeExplorer.lsp.off')}`
+    : i18n.t('codeExplorer.lsp.button');
+  const tone = !on
+    ? 'text-slate-300'
+    : lsp.state === 'error'
+      ? 'text-red-400'
+      : lsp.state === 'starting'
+        ? 'animate-pulse text-sky-300'
+        : 'text-emerald-300';
+
+  return (
+    <button
+      type="button"
+      onClick={() => post(paneId, 'code-lsp-toggle')}
+      aria-label={i18n.t('codeExplorer.lsp.button')}
+      aria-pressed={on}
+      title={title}
+      className={`${toolBtn} ${tone}`}
+    >
+      <svg
+        className="h-3.5 w-3.5"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M5.5 4 2 8l3.5 4" />
+        <path d="M10.5 4 14 8l-3.5 4" />
+        <path d="M9 3.5 7 12.5" />
+      </svg>
+    </button>
+  );
 }
 
 function CodeToolbar({ paneId }: ToolbarContext) {
@@ -67,6 +134,7 @@ function CodeToolbar({ paneId }: ToolbarContext) {
       >
         <FolderOpenIcon className="h-3.5 w-3.5" />
       </button>
+      <LspButton paneId={paneId} />
     </>
   );
 }

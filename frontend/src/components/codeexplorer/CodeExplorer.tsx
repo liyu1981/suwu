@@ -51,7 +51,10 @@ export function CodeExplorer() {
   const [notice, setNotice] = useState<{ id: number; message: string } | null>(null);
   const noticeId = useRef(0);
 
-  const explorer = useCodeExplorer(initialSpecs, restoreSpecs, treeOpen);
+  const explorer = useCodeExplorer(initialSpecs, restoreSpecs, treeOpen, {
+    paneId: urlParams.get('pane'),
+    tileDefaultDir,
+  });
   const search = useOccurrenceSearch(explorer.searchSelection);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [homeDir, setHomeDir] = useState<string | null>(null);
@@ -207,6 +210,7 @@ export function CodeExplorer() {
         canReload={!!activeTab && !activeTab.isNew}
         onSave={() => explorer.save()}
         onReload={() => explorer.reload()}
+        lsp={explorer.lsp}
       />
 
       {notice && <Toast key={notice.id} message={notice.message} />}

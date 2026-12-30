@@ -1,7 +1,6 @@
 # Code Explorer — LSP Support Plan
 
-Status: P0 (catalog, installer, settings) and P1 (server bridge) implemented;
-P2 (editor) and P3 (polish) pending.
+Status: implemented (P0–P3).
 
 ## 1. Goal
 
@@ -185,15 +184,21 @@ same way, so the shape carries over:
 
 ## 6. Frontend integration
 
-- **Protocol client**: add `monaco-languageclient` +
-  `vscode-languageserver-protocol` (Option A), wrapped in `frontend/src/lsp/`
-  so the rest of the app only sees something like
-  `useLsp(status, client)`.
-  - Option B — hand-rolled JSON-RPC over WS with our own diagnostics/hover
-    providers — is rejected: the protocol surface (sync, requests,
-    cancellation, workspace config) is where hand-rolls rot.
-  - Monaco here is plain `monaco-editor`, which `monaco-languageclient`
-    supports directly.
+- **Protocol client**: a small hand-rolled LSP client in `frontend/src/lsp/`
+  (`client.ts` + `convert.ts`), wrapped for the tile by
+  `useLspSession` in `frontend/src/components/codeexplorer/useLsp.ts`.
+  - Option B — hand-rolled JSON-RPC with our own diagnostics/hover providers —
+    was the original fallback; it became the primary path because Option A is
+    no longer available for this repo: `monaco-languageclient` v8+ only works
+    with the @codingame/monaco-vscode fork of Monaco (v7 pins monaco-editor
+    0.45.0 exactly), and Suwu runs plain `monaco-editor` 0.56. Likewise
+    `vscode-languageclient` requires a `vscode` module this app does not have.
+    The hand-roll is deliberately narrow: the initialize handshake, document
+    sync, and the four v1 features. Wire types come from
+    `vscode-languageserver-protocol`, so the protocol shapes stay authoritative
+    even though the client logic is ours.
+  - Monaco here is plain `monaco-editor`, which the client adapts to directly
+    (markers, hover, completion, definition providers).
 - **Wiring in `useCodeExplorer.ts`**: per open tab → `didOpen` with the current
   model text and `languageId`; edits → debounced incremental `didChange`;
   save → `didSave`; tab close → `didClose`. The server reads the real
@@ -253,3 +258,9 @@ same way, so the shape carries over:
    LSP is on.
 4. **Process sharing**: one server process per tile.
 5. **Persistence**: never remembered — LSP always starts off.
+6. **Protocol client**: hand-rolled and narrow (`frontend/src/lsp/`), because
+   `monaco-languageclient` (Option A) only supports the @codingame Monaco fork
+   or monaco-editor 0.45, neither of which fits this repo. Wire types are
+   imported from `vscode-languageserver-protocol`; the transport is the suwu
+   bridge (one JSON-RPC message per WebSocket text frame, plus `__suwu`
+   control frames for the server announcement and crash reports).

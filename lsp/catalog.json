@@ -1,0 +1,226 @@
+{
+  "schema": 1,
+  "updatedAt": "2026-12-30",
+  "servers": [
+    {
+      "name": "rust-analyzer",
+      "label": "Rust Analyzer",
+      "version": "2026-12-28",
+      "summary": "Rust language server: completion, go to definition, diagnostics.",
+      "homepage": "https://github.com/rust-lang/rust-analyzer",
+      "license": "Apache-2.0 OR MIT",
+      "languages": [
+        "rust"
+      ],
+      "requires": [
+        "Rust toolchain"
+      ],
+      "rootMarkers": [
+        "Cargo.toml"
+      ],
+      "bin": "rust-analyzer",
+      "platforms": {
+        "linux-amd64": {
+          "archive": "gz",
+          "url": "https://github.com/rust-lang/rust-analyzer/releases/download/2026-12-28/rust-analyzer-x86_64-unknown-linux-gnu.gz",
+          "sha256": "2611c78a21cddfc3f7e8755783b1d984b81f4cf23f5cfec70a4f3a0378429578"
+        },
+        "linux-arm64": {
+          "archive": "gz",
+          "url": "https://github.com/rust-lang/rust-analyzer/releases/download/2026-12-28/rust-analyzer-aarch64-unknown-linux-gnu.gz",
+          "sha256": "8c44f363581353a47fe8d8f200548ee98526015c9e0d9e40480ef83a434c4a77"
+        },
+        "darwin-amd64": {
+          "archive": "gz",
+          "url": "https://github.com/rust-lang/rust-analyzer/releases/download/2026-12-28/rust-analyzer-x86_64-apple-darwin.gz",
+          "sha256": "5111c8b7c93dffe7e0f6243c8b20ce2991bca8eefd3f2991750be56729fb0444"
+        },
+        "darwin-arm64": {
+          "archive": "gz",
+          "url": "https://github.com/rust-lang/rust-analyzer/releases/download/2026-12-28/rust-analyzer-aarch64-apple-darwin.gz",
+          "sha256": "556215a084e400e6deb987b8709af36ccc06813c48188e417806e617a211eb44"
+        }
+      }
+    },
+    {
+      "name": "ty",
+      "label": "ty",
+      "version": "1.5.0",
+      "summary": "Astral's Python type checker and language server.",
+      "homepage": "https://github.com/astral-sh/ty",
+      "license": "MPL-2.0",
+      "languages": [
+        "python"
+      ],
+      "rootMarkers": [
+        "pyproject.toml",
+        "setup.py",
+        ".git"
+      ],
+      "bin": "ty",
+      "args": [
+        "server"
+      ],
+      "platforms": {
+        "linux-amd64": {
+          "archive": "tar.gz",
+          "url": "https://github.com/astral-sh/ty/releases/download/1.5.0/ty-x86_64-unknown-linux-gnu.tar.gz",
+          "sha256": "de0fbbcdecc1de7c6afc6f27719e342786113836ee1dc493c998b5a311e95e2e",
+          "strip": 1
+        },
+        "linux-arm64": {
+          "archive": "tar.gz",
+          "url": "https://github.com/astral-sh/ty/releases/download/1.5.0/ty-aarch64-unknown-linux-gnu.tar.gz",
+          "sha256": "c36bc9968dcc9dd8788bd220eef0b3d988e9e160cb4326ef43fb2796466eddd2",
+          "strip": 1
+        },
+        "darwin-amd64": {
+          "archive": "tar.gz",
+          "url": "https://github.com/astral-sh/ty/releases/download/1.5.0/ty-x86_64-apple-darwin.tar.gz",
+          "sha256": "64919a4531c11e0af258d966fd0f87cb8e9db60d708885be50be695f2dce80ca",
+          "strip": 1
+        },
+        "darwin-arm64": {
+          "archive": "tar.gz",
+          "url": "https://github.com/astral-sh/ty/releases/download/1.5.0/ty-aarch64-apple-darwin.tar.gz",
+          "sha256": "96d7d389ffea673a1e5e2c4123a47eb59ea5726af0ffa120f9f7e3925afc2d0b",
+          "strip": 1
+        }
+      }
+    },
+    {
+      "name": "tsrs",
+      "label": "tsrs",
+      "version": "7.1.0",
+      "summary": "TypeScript 7 language server: the Rust port of tsc by VoidZero.",
+      "homepage": "https://github.com/oxc-project/tsrs",
+      "license": "Apache-2.0",
+      "languages": [
+        "typescript",
+        "javascript"
+      ],
+      "rootMarkers": [
+        "tsconfig.json",
+        "jsconfig.json",
+        "package.json",
+        ".git"
+      ],
+      "bin": "tsrs",
+      "args": [
+        "--lsp",
+        "-stdio"
+      ],
+      "notes": "Versions track the TypeScript release they port (7.1.x). The default .d.ts libraries ship beside the binary.",
+      "platforms": {
+        "linux-amd64": {
+          "archive": "tar.gz",
+          "url": "https://registry.npmjs.org/@tsrs/linux-x64-gnu/-/linux-x64-gnu-7.1.0.tgz",
+          "sha256": "2a7220791bcd11f39994c5facc3954b4b77f1015f9a8daa4b9148131ac4b45d9",
+          "strip": 1
+        },
+        "linux-arm64": {
+          "archive": "tar.gz",
+          "url": "https://registry.npmjs.org/@tsrs/linux-arm64-gnu/-/linux-arm64-gnu-7.1.0.tgz",
+          "sha256": "fdce1d3acc0d63c346e8f2dc8cbfd1b8e536d908e00459d861f04e3a73dc0983",
+          "strip": 1
+        },
+        "darwin-amd64": {
+          "archive": "tar.gz",
+          "url": "https://registry.npmjs.org/@tsrs/darwin-x64/-/darwin-x64-7.1.0.tgz",
+          "sha256": "76d38bfba80155feb7bd242c81b3e66979e4d87d517d85b2490b0a2b37aefc7b",
+          "strip": 1
+        },
+        "darwin-arm64": {
+          "archive": "tar.gz",
+          "url": "https://registry.npmjs.org/@tsrs/darwin-arm64/-/darwin-arm64-7.1.0.tgz",
+          "sha256": "80dda3f8a499892e6336ca7ac7e3169c2c1c470dddff501c74f9c7eaf71dd8f3",
+          "strip": 1
+        }
+      }
+    },
+    {
+      "name": "rs-gopls",
+      "label": "rs-gopls",
+      "version": "0.1.4",
+      "summary": "Fast Rust language server for Go.",
+      "homepage": "https://github.com/o0olele/rs-gopls",
+      "license": "MIT OR Apache-2.0",
+      "languages": [
+        "go"
+      ],
+      "requires": [
+        "Go SDK 1.22+"
+      ],
+      "rootMarkers": [
+        "go.work",
+        "go.mod",
+        ".git"
+      ],
+      "bin": "rs-gopls",
+      "notes": "No darwin-amd64 build upstream; Intel Macs are unsupported until they publish one.",
+      "platforms": {
+        "linux-amd64": {
+          "archive": "tar.gz",
+          "url": "https://github.com/o0olele/rs-gopls/releases/download/v0.1.4/rs-gopls-x86_64-unknown-linux-gnu-v0.1.4.tar.gz",
+          "sha256": "417591b492709d290691fe3bf14acae396f9533ee8910f909249ecc1749d688c",
+          "strip": 1
+        },
+        "linux-arm64": {
+          "archive": "tar.gz",
+          "url": "https://github.com/o0olele/rs-gopls/releases/download/v0.1.4/rs-gopls-aarch64-unknown-linux-gnu-v0.1.4.tar.gz",
+          "sha256": "e7e2671d11b800827b3b1a776351aa3289ce933773dbc8e330053fe8a4502292",
+          "strip": 1
+        },
+        "darwin-arm64": {
+          "archive": "tar.gz",
+          "url": "https://github.com/o0olele/rs-gopls/releases/download/v0.1.4/rs-gopls-aarch64-apple-darwin-v0.1.4.tar.gz",
+          "sha256": "335d809b015509b4d7fbe044ac56fb9d715db6682716657a5189ccbff85df19b",
+          "strip": 1
+        }
+      }
+    },
+    {
+      "name": "zls",
+      "label": "zls",
+      "version": "0.17.1",
+      "summary": "Zig language server.",
+      "homepage": "https://github.com/zigtools/zls",
+      "license": "MIT",
+      "languages": [
+        "zig"
+      ],
+      "requires": [
+        "Zig"
+      ],
+      "rootMarkers": [
+        "build.zig",
+        "build.zig.zon",
+        ".git"
+      ],
+      "bin": "zls",
+      "notes": "zls checks the local zig version at start; install a zig it supports.",
+      "platforms": {
+        "linux-amd64": {
+          "archive": "tar.xz",
+          "url": "https://github.com/zigtools/zls/releases/download/0.17.1/zls-x86_64-linux.tar.xz",
+          "sha256": "ea33f60cf1dc01bffd8c3894ebbef1979268b4e3377851fa1beb5366d369c183"
+        },
+        "linux-arm64": {
+          "archive": "tar.xz",
+          "url": "https://github.com/zigtools/zls/releases/download/0.17.1/zls-aarch64-linux.tar.xz",
+          "sha256": "b3db1b59665c43843dd903c8212c325e140892cb61c474b36745e41129ed5ccc"
+        },
+        "darwin-amd64": {
+          "archive": "tar.xz",
+          "url": "https://github.com/zigtools/zls/releases/download/0.17.1/zls-x86_64-macos.tar.xz",
+          "sha256": "66e6112111b96595c99798560afae25850eaaa0a8537535446c568e6303940ff"
+        },
+        "darwin-arm64": {
+          "archive": "tar.xz",
+          "url": "https://github.com/zigtools/zls/releases/download/0.17.1/zls-aarch64-macos.tar.xz",
+          "sha256": "0ffc17bb6192f510f44d0b3a9422928fce3845cf9160f9a4030bf1ddcc8fb459"
+        }
+      }
+    }
+  ]
+}

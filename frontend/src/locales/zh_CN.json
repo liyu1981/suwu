@@ -1093,5 +1093,29 @@
     "revokedOthers": "已登出 {{count}} 台其它设备",
     "noOthers": "没有其它设备登录",
     "revokeOthers": "登出其它 {{count}} 台设备"
+  },
+  "lsp": {
+    "title": "语言服务器",
+    "hint": "代码浏览器可使用这些服务器实现跳转定义、补全和诊断。它们安装在 ~/.suwu/lib/lsp 下，不会加入 PATH，且仅在代码卡片中开启 LSP 时运行。",
+    "loading": "加载中\u2026",
+    "install": "安装",
+    "update": "更新",
+    "remove": "移除",
+    "removeHint": "移除安装目录及其标记",
+    "working": "处理中\u2026",
+    "installed": "已安装 {{name}} {{version}}",
+    "alreadyInstalled": "{{name}} {{version}} 已安装",
+    "removed": "已移除 {{name}}",
+    "languages": "语言：{{list}}",
+    "requires": "需要 {{list}}",
+    "requiresMissing": "本机未找到",
+    "unsupportedHint": "此平台无可用构建",
+    "state": {
+      "installed": "已安装",
+      "update": "有更新",
+      "missing": "未安装",
+      "unsupported": "此设备不支持",
+      "unmanaged": "未管理的目录"
+    }
   }
 }

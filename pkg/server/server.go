@@ -129,6 +129,9 @@ type Server struct {
 	todoParserErr  error
 	// toolsBusy makes the tools page install one tool at a time.
 	toolsBusy toolsBusy
+	// lspBusy makes the Code Explorer's language-server page install one
+	// server at a time.
+	lspBusy lspBusy
 	// caCertDER is the local CA certificate (DER) served at /ca.crt so a phone
 	// can install it and stop warning about the self-signed certificate. Nil
 	// when this server does not run HTTPS behind Suwu's own CA.
@@ -529,6 +532,11 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 
 	if strings.HasPrefix(r.URL.Path, "/api/tools") {
 		s.handleTools(w, r)
+		return
+	}
+
+	if strings.HasPrefix(r.URL.Path, "/api/lsp/servers") {
+		s.handleLspServers(w, r)
 		return
 	}
 

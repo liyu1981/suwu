@@ -1096,5 +1096,29 @@
     "revokedOthers": "Signed out {{count}} other device(s)",
     "noOthers": "No other devices are signed in",
     "revokeOthers": "Sign out {{count}} other device(s)"
+  },
+  "lsp": {
+    "title": "Language servers",
+    "hint": "Servers the Code Explorer can use for go-to-definition, completions and diagnostics. They install under ~/.suwu/lib/lsp, never on your PATH, and only run while you switch LSP on in a code tile.",
+    "loading": "Loading\u2026",
+    "install": "Install",
+    "update": "Update",
+    "remove": "Remove",
+    "removeHint": "Remove the install directory and its stamp",
+    "working": "Working\u2026",
+    "installed": "{{name}} {{version}} installed",
+    "alreadyInstalled": "{{name}} {{version}} is already installed",
+    "removed": "{{name}} removed",
+    "languages": "Languages: {{list}}",
+    "requires": "Needs {{list}}",
+    "requiresMissing": "not found on this machine",
+    "unsupportedHint": "No build for this platform",
+    "state": {
+      "installed": "Installed",
+      "update": "Update available",
+      "missing": "Not installed",
+      "unsupported": "Not for this device",
+      "unmanaged": "Unmanaged directory"
+    }
   }
 }

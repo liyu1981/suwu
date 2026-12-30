@@ -11,6 +11,7 @@ import {
   codeEditorSettingsAtom,
 } from '../../store/codeExplorer';
 import { Combobox } from '../ui/combobox';
+import { LspServersSection } from './LspServersSection';
 
 const section = 'rounded-[6px] border border-white/10 bg-black/20 p-3';
 const hint = 'mt-2 text-[11px] leading-relaxed text-muted-foreground';
@@ -109,6 +110,7 @@ export function CodeExplorerSettings() {
         </div>
         <p className={hint}>{t('settings.codeLineHeightHint')}</p>
       </div>
+      <LspServersSection />
       <div className="flex justify-end">
         <button
           type="button"

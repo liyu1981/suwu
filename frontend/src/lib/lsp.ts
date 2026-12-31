@@ -1,4 +1,4 @@
-import { fetchJson, postJson } from './api';
+import { fetchJson, postJson, putJson } from './api';
 
 /**
  * The Code Explorer's language servers. These are not tools: they install
@@ -23,9 +23,10 @@ export interface LspStamp {
   bin: string;
 }
 
-/** How the server resolved a toolchain binary: on the daemon's PATH, found
+/** How the server resolved a toolchain binary: pinned by the user in the
+ * toolpaths store, pinned by a SUWU_* env var, on the daemon's PATH, found
  * by probing well-known install locations, or not found at all. */
-export type LspToolSource = 'path' | 'detected' | 'missing';
+export type LspToolSource = 'user' | 'env' | 'path' | 'detected' | 'missing';
 
 /** One toolchain binary (rustc, cargo, go, zig) a server's `requires`
  * strings reference, resolved against the server's machine. The daemon often
@@ -90,4 +91,27 @@ export function installLspServer(name: string): Promise<LspInstallResult> {
 
 export function uninstallLspServer(name: string): Promise<{ name: string; version: string }> {
   return postJson<{ name: string; version: string }>('/api/lsp/servers/uninstall', { name });
+}
+
+/** User overrides for toolchain binary locations (rustc, cargo, go, zig),
+ * stored server-side so the daemon can honour them across browsers.
+ * docs/lsp_toolchain_resolution_plan.md §2. */
+export async function fetchLspToolpaths(): Promise<Record<string, string>> {
+  const data = await fetchJson<{ toolpaths: Record<string, string> | null }>(
+    '/api/lsp/servers/toolpaths',
+  );
+  return data.toolpaths ?? {};
+}
+
+/** Replace the whole override map; an empty map clears it. The server
+ * validates every path (absolute, existing, executable) and rejects the
+ * request with 400 otherwise. */
+export async function saveLspToolpaths(
+  toolpaths: Record<string, string>,
+): Promise<Record<string, string>> {
+  const data = await putJson<{ toolpaths: Record<string, string> | null }>(
+    '/api/lsp/servers/toolpaths',
+    { toolpaths },
+  );
+  return data.toolpaths ?? {};
 }

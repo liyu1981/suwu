@@ -1,6 +1,7 @@
 package lsp
 
 import (
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,11 +23,14 @@ const (
 	ToolZig   = "zig"
 )
 
-// ToolSource records how a binary was resolved. The user/env sources arrive
-// with the toolpaths override store (plan §P1).
+// ToolSource records how a binary was resolved.
 type ToolSource string
 
 const (
+	// ToolSourceUser means the toolpaths store pinned it (see toolpaths.go).
+	ToolSourceUser ToolSource = "user"
+	// ToolSourceEnv means a SUWU_<TOOL> env var pinned it.
+	ToolSourceEnv ToolSource = "env"
 	// ToolSourcePath means the binary was on the daemon's PATH.
 	ToolSourcePath ToolSource = "path"
 	// ToolSourceDetected means well-known install locations held it.
@@ -61,17 +65,20 @@ func toolsForRequires(requires string) []string {
 }
 
 // resolveTools resolves the distinct tool keys referenced by a server's
-// requires strings, in first-seen order.
-func resolveTools(requires []string) []ToolResolution {
+// requires strings, in first-seen order, honouring the user's toolpath
+// overrides.
+func resolveTools(requires []string, overrides map[string]string) []ToolResolution {
+	r := newResolver()
+	r.overrides = overrides
 	var out []ToolResolution
 	seen := map[string]bool{}
-	for _, r := range requires {
-		for _, key := range toolsForRequires(r) {
+	for _, req := range requires {
+		for _, key := range toolsForRequires(req) {
 			if seen[key] {
 				continue
 			}
 			seen[key] = true
-			out = append(out, ResolveTool(key))
+			out = append(out, r.resolve(key))
 		}
 	}
 	return out
@@ -103,15 +110,14 @@ type resolver struct {
 	lookPath   func(string) (string, error)
 	home       string
 	systemDirs []string
+	// overrides are the user's toolpath-store pins, keyed by tool.
+	overrides map[string]string
 }
 
-// ResolveTool finds a toolchain binary by key. Resolution never executes the
-// binary: an entry on the daemon's PATH wins, then tool-native install
-// locations, then version managers (newest version first), then system
-// directories. Only then "missing".
-func ResolveTool(key string) ToolResolution {
+// newResolver builds the resolver against the real environment.
+func newResolver() *resolver {
 	home, _ := os.UserHomeDir()
-	r := &resolver{
+	return &resolver{
 		lookPath: exec.LookPath,
 		home:     home,
 		systemDirs: []string{
@@ -120,10 +126,37 @@ func ResolveTool(key string) ToolResolution {
 			"/opt/homebrew/bin",
 		},
 	}
-	return r.resolve(key)
+}
+
+// ResolveTool finds a toolchain binary by key, without user overrides (env
+// overrides still apply). Resolution never executes the binary: an entry on
+// the daemon's PATH wins, then tool-native install locations, then version
+// managers (newest version first), then system directories. Only then
+// "missing".
+func ResolveTool(key string) ToolResolution {
+	return newResolver().resolve(key)
 }
 
 func (r *resolver) resolve(key string) ToolResolution {
+	// 1. User override from the toolpaths store. A rotted override falls
+	// through to auto-detection rather than failing the row.
+	if p, ok := r.overrides[key]; ok {
+		if isExecFile(p) {
+			return ToolResolution{Key: key, Path: p, Source: ToolSourceUser}
+		}
+		slog.Warn("LSP toolpath override is no longer executable; ignoring",
+			"tool", key, "path", p)
+	}
+	// 2. Env override (SUWU_RUSTC &c.) for scripted or headless setups.
+	if v := os.Getenv("SUWU_" + strings.ToUpper(key)); v != "" {
+		p, err := NormalizeToolpath(key, v)
+		if err != nil {
+			slog.Warn("ignoring invalid toolchain env override", "error", err)
+		} else {
+			return ToolResolution{Key: key, Path: p, Source: ToolSourceEnv}
+		}
+	}
+	// 3. The daemon's PATH, then 4. well-known locations.
 	if p, err := r.lookPath(key); err == nil && p != "" {
 		return ToolResolution{Key: key, Path: p, Source: ToolSourcePath}
 	}

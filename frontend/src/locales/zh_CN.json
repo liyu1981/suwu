@@ -1126,8 +1126,15 @@
     "requiresMissing": "本机未找到",
     "toolSource": {
       "path": "在 PATH 中",
-      "detected": "自动检测"
+      "detected": "自动检测",
+      "user": "自定义",
+      "env": "环境变量"
     },
+    "toolSet": "设置路径…",
+    "toolSave": "保存",
+    "toolReset": "重置",
+    "toolResetHint": "移除覆盖并恢复自动检测",
+    "toolPathPlaceholder": "{{tool}} 的绝对路径",
     "unsupportedHint": "此平台无可用构建",
     "state": {
       "installed": "已安装",

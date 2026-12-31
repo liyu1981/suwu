@@ -3,7 +3,9 @@ import { useTranslation } from 'react-i18next';
 import {
   type LspServerStatus,
   fetchLspServers,
+  fetchLspToolpaths,
   installLspServer,
+  saveLspToolpaths,
   uninstallLspServer,
 } from '../../lib/lsp';
 
@@ -37,9 +39,16 @@ const badge = 'rounded px-1.5 py-0.5 text-[11px] font-medium';
 
 /** i18n key per toolchain resolution source ("missing" reuses requiresMissing). */
 const TOOL_SOURCE_KEYS: Record<string, string> = {
+  user: 'lsp.toolSource.user',
+  env: 'lsp.toolSource.env',
   path: 'lsp.toolSource.path',
   detected: 'lsp.toolSource.detected',
 };
+
+const toolBtn =
+  'rounded border border-white/10 px-1 py-px text-[10px] text-muted-foreground ' +
+  'outline-none transition-colors hover:border-white/25 hover:text-foreground ' +
+  'disabled:cursor-not-allowed disabled:opacity-40';
 
 export function LspServersSection() {
   const { t } = useTranslation();
@@ -48,6 +57,10 @@ export function LspServersSection() {
   const [notice, setNotice] = useState<string | null>(null);
   /** The server name currently being installed or removed. */
   const [busy, setBusy] = useState<string | null>(null);
+  /** User toolchain overrides, server-side (docs/lsp_toolchain_resolution_plan.md). */
+  const [toolpaths, setToolpaths] = useState<Record<string, string>>({});
+  const [toolBusy, setToolBusy] = useState(false);
+  const [toolError, setToolError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -56,6 +69,14 @@ export function LspServersSection() {
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
+      return;
+    }
+    try {
+      setToolpaths(await fetchLspToolpaths());
+    } catch {
+      // An older daemon without the route: overrides stay empty, and saving
+      // will surface the error then.
+      setToolpaths({});
     }
   }, []);
 
@@ -93,6 +114,39 @@ export function LspServersSection() {
     }
   };
 
+  /** Pin one toolchain binary; resolves true when the store accepted it. */
+  const saveToolpath = async (key: string, value: string): Promise<boolean> => {
+    setToolBusy(true);
+    setToolError(null);
+    try {
+      const saved = await saveLspToolpaths({ ...toolpaths, [key]: value });
+      setToolpaths(saved);
+      await load();
+      return true;
+    } catch (err) {
+      setToolError(err instanceof Error ? err.message : String(err));
+      return false;
+    } finally {
+      setToolBusy(false);
+    }
+  };
+
+  /** Drop one override and fall back to auto-detection. */
+  const resetToolpath = async (key: string): Promise<void> => {
+    setToolBusy(true);
+    setToolError(null);
+    try {
+      const next = { ...toolpaths };
+      delete next[key];
+      setToolpaths(await saveLspToolpaths(next));
+      await load();
+    } catch (err) {
+      setToolError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setToolBusy(false);
+    }
+  };
+
   return (
     <div className={section}>
       <div className={sectionLabel}>{t('lsp.title')}</div>
@@ -100,6 +154,11 @@ export function LspServersSection() {
       {error && (
         <p className="mt-2 text-[11px] text-red-300" role="alert">
           {error}
+        </p>
+      )}
+      {toolError && (
+        <p className="mt-2 text-[11px] text-red-300" role="alert">
+          {toolError}
         </p>
       )}
       {notice && (
@@ -113,8 +172,11 @@ export function LspServersSection() {
             key={server.name}
             server={server}
             busy={busy === server.name}
+            toolBusy={toolBusy}
             onInstall={() => void act(server, true)}
             onUninstall={() => void act(server, false)}
+            onSaveToolpath={saveToolpath}
+            onResetToolpath={(key) => void resetToolpath(key)}
           />
         ))}
         {servers === null && !error && (
@@ -128,17 +190,34 @@ export function LspServersSection() {
 function ServerRow({
   server,
   busy,
+  toolBusy,
   onInstall,
   onUninstall,
+  onSaveToolpath,
+  onResetToolpath,
 }: {
   server: LspServerStatus;
   busy: boolean;
+  toolBusy: boolean;
   onInstall: () => void;
   onUninstall: () => void;
+  /** Pin one toolchain binary; resolves true when the store accepted it. */
+  onSaveToolpath: (key: string, value: string) => Promise<boolean>;
+  onResetToolpath: (key: string) => void;
 }) {
   const { t } = useTranslation();
   const installed = server.state === 'installed';
   const disabled = busy || !server.available;
+  /** The tool whose path is being edited inline, if any. */
+  const [editingTool, setEditingTool] = useState<string | null>(null);
+  const [editValue, setEditValue] = useState('');
+
+  const submitToolpath = async (key: string) => {
+    const value = editValue.trim();
+    if (!value) return;
+    if (await onSaveToolpath(key, value)) setEditingTool(null);
+  };
+
   return (
     <div className={`${rowBorder} flex items-start gap-3 py-2`}>
       <div className="min-w-0 flex-1">
@@ -170,23 +249,82 @@ function ServerRow({
           )}
         </p>
         {server.tools && server.tools.length > 0 && (
-          <p className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px]">
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
             {server.tools.map((tool) => {
               const missing = tool.source === 'missing';
+              if (editingTool === tool.key) {
+                return (
+                  <span key={tool.key} className="flex items-center gap-1">
+                    <input
+                      type="text"
+                      value={editValue}
+                      onChange={(event) => setEditValue(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') void submitToolpath(tool.key);
+                        if (event.key === 'Escape') setEditingTool(null);
+                      }}
+                      placeholder={t('lsp.toolPathPlaceholder', { tool: tool.key })}
+                      disabled={toolBusy}
+                      autoFocus
+                      className="w-64 rounded border border-white/15 bg-black/30 px-1.5 py-0.5 font-mono text-[11px] text-popover-foreground outline-none focus:border-sky-400/50 disabled:opacity-40"
+                    />
+                    <button
+                      type="button"
+                      className={toolBtn}
+                      disabled={toolBusy}
+                      onClick={() => void submitToolpath(tool.key)}
+                    >
+                      {toolBusy ? '…' : t('lsp.toolSave')}
+                    </button>
+                    <button
+                      type="button"
+                      className={toolBtn}
+                      disabled={toolBusy}
+                      onClick={() => setEditingTool(null)}
+                    >
+                      {t('app.cancel')}
+                    </button>
+                  </span>
+                );
+              }
               return (
-                <span
-                  key={tool.key}
-                  className={missing ? 'text-amber-300' : 'text-emerald-300'}
-                  title={tool.path || undefined}
-                >
-                  {missing ? '✗' : '✓'} <span className="font-mono">{tool.key}</span>
-                  {missing
-                    ? ` ${t('lsp.requiresMissing')}`
-                    : ` ${tool.path} (${t(TOOL_SOURCE_KEYS[tool.source])})`}
+                <span key={tool.key} className="flex items-center gap-1">
+                  <span
+                    className={missing ? 'text-amber-300' : 'text-emerald-300'}
+                    title={tool.path || undefined}
+                  >
+                    {missing ? '✗' : '✓'} <span className="font-mono">{tool.key}</span>
+                    {missing
+                      ? ` ${t('lsp.requiresMissing')}`
+                      : ` ${tool.path} (${t(TOOL_SOURCE_KEYS[tool.source])})`}
+                  </span>
+                  {tool.source === 'user' ? (
+                    <button
+                      type="button"
+                      className={toolBtn}
+                      disabled={toolBusy}
+                      onClick={() => onResetToolpath(tool.key)}
+                      title={t('lsp.toolResetHint')}
+                    >
+                      {t('lsp.toolReset')}
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className={toolBtn}
+                      disabled={toolBusy}
+                      onClick={() => {
+                        setEditingTool(tool.key);
+                        setEditValue(tool.path);
+                      }}
+                    >
+                      {t('lsp.toolSet')}
+                    </button>
+                  )}
                 </span>
               );
             })}
-          </p>
+          </div>
         )}
         {server.notes && (
           <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">{server.notes}</p>

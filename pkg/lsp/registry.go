@@ -59,10 +59,13 @@ func Statuses(cat *Catalog, goos, goarch, dataDir string) ([]Status, error) {
 	if err != nil {
 		return nil, err
 	}
+	// A corrupt or missing store just yields no overrides; resolution falls
+	// back to PATH and auto-detection.
+	overrides := LoadToolOverrides(dataDir)
 	out := make([]Status, 0, len(cat.Servers))
 	for i := range cat.Servers {
 		s := &cat.Servers[i]
-		tools := resolveTools(s.Requires)
+		tools := resolveTools(s.Requires, overrides)
 		st := Status{
 			Name: s.Name, Label: s.Label, Version: s.Version, Summary: s.Summary,
 			Homepage: s.Homepage, License: s.License, Languages: s.Languages,

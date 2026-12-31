@@ -137,11 +137,11 @@ func TestResolveToolMissingIsHermetic(t *testing.T) {
 func TestResolveToolsDedupes(t *testing.T) {
 	// Entry count and keys do not depend on resolution success, so this is
 	// hermetic even though resolveTools goes through the real environment.
-	got := resolveTools([]string{"Rust toolchain", "Rust toolchain", "Go SDK 1.22+"})
+	got := resolveTools([]string{"Rust toolchain", "Rust toolchain", "Go SDK 1.22+"}, nil)
 	if len(got) != 3 || got[0].Key != ToolRustc || got[1].Key != ToolCargo || got[2].Key != ToolGo {
 		t.Errorf("resolveTools dedup = %+v", got)
 	}
-	if tools := resolveTools([]string{"Unrecognised thing"}); tools != nil {
+	if tools := resolveTools([]string{"Unrecognised thing"}, nil); tools != nil {
 		t.Errorf("unknown prerequisite should yield no tools, got %+v", tools)
 	}
 }
@@ -178,5 +178,83 @@ func TestToolsResolved(t *testing.T) {
 	bad := append(ok, ToolResolution{Key: ToolZig, Source: ToolSourceMissing})
 	if toolsResolved(bad) {
 		t.Error("one missing should fail")
+	}
+}
+
+func TestResolveToolOverridePrecedence(t *testing.T) {
+	home := t.TempDir()
+	userGo := filepath.Join(home, "user", "go")
+	fakeExec(t, userGo)
+	pathGo := filepath.Join(home, "pathbin", "go")
+	fakeExec(t, pathGo)
+
+	newR := func(overrides map[string]string) *resolver {
+		return &resolver{
+			lookPath:   func(string) (string, error) { return pathGo, nil },
+			home:       home,
+			systemDirs: nil,
+			overrides:  overrides,
+		}
+	}
+
+	// The user override wins over PATH.
+	got := newR(map[string]string{ToolGo: userGo}).resolve(ToolGo)
+	if got.Source != ToolSourceUser || got.Path != userGo {
+		t.Errorf("resolve(go) = %+v, want the user override", got)
+	}
+	// A rotted override falls through to PATH instead of failing the row.
+	got = newR(map[string]string{ToolGo: filepath.Join(home, "gone")}).resolve(ToolGo)
+	if got.Source != ToolSourcePath || got.Path != pathGo {
+		t.Errorf("resolve(go) = %+v, want fallthrough to PATH", got)
+	}
+}
+
+func TestResolveToolEnvOverride(t *testing.T) {
+	home := t.TempDir()
+	envGo := filepath.Join(home, "env", "go")
+	fakeExec(t, envGo)
+	t.Setenv("SUWU_GO", envGo)
+	r := &resolver{
+		lookPath:   func(string) (string, error) { return "", errors.New("not found") },
+		home:       home,
+		systemDirs: nil,
+	}
+	got := r.resolve(ToolGo)
+	if got.Source != ToolSourceEnv || got.Path != envGo {
+		t.Errorf("resolve(go) = %+v, want the env override", got)
+	}
+	// An invalid env value falls through instead of poisoning resolution.
+	t.Setenv("SUWU_GO", "relative/nope")
+	if got := r.resolve(ToolGo); got.Source != ToolSourceMissing {
+		t.Errorf("resolve(go) = %+v, want missing after invalid env", got)
+	}
+}
+
+func TestStatusesHonoursToolpathOverrides(t *testing.T) {
+	dataDir := testDataDir(t)
+	userGo := filepath.Join(t.TempDir(), "go")
+	fakeExec(t, userGo)
+	if _, err := SaveToolOverrides(dataDir, map[string]string{ToolGo: userGo}); err != nil {
+		t.Fatal(err)
+	}
+	cat := &Catalog{Servers: []Server{{
+		Name: "rs-gopls", Version: "0.1.4", Bin: "gopls", Languages: []string{"go"},
+		Requires: []string{"Go SDK 1.22+"},
+		Platforms: map[string]Platform{
+			"linux-amd64": {Archive: ArchiveTarGz, URL: "https://example.test/x", SHA256: strings.Repeat("a", 64)},
+		},
+	}}}
+	list, err := Statuses(cat, "linux", "amd64", dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list[0].Tools) != 1 {
+		t.Fatalf("tools = %+v", list[0].Tools)
+	}
+	if list[0].Tools[0].Source != ToolSourceUser || list[0].Tools[0].Path != userGo {
+		t.Errorf("tools = %+v, want the stored override", list[0].Tools)
+	}
+	if !list[0].RequiresMet {
+		t.Error("resolved override should satisfy the prerequisite")
 	}
 }

@@ -22,6 +22,7 @@ const (
 	lspServersListRoute      = "/api/lsp/servers"
 	lspServersInstallRoute   = "/api/lsp/servers/install"
 	lspServersUninstallRoute = "/api/lsp/servers/uninstall"
+	lspToolpathsRoute        = "/api/lsp/servers/toolpaths"
 )
 
 // lspBusy is the single-flight guard for installs, mirroring toolsBusy: one
@@ -57,6 +58,8 @@ func (s *Server) handleLspServers(w http.ResponseWriter, r *http.Request) {
 		s.handleLspServersInstall(w, r)
 	case lspServersUninstallRoute:
 		s.handleLspServersUninstall(w, r)
+	case lspToolpathsRoute:
+		s.handleLspToolpaths(w, r)
 	default:
 		writePlain(w, http.StatusNotFound, "Not Found")
 	}
@@ -95,6 +98,39 @@ func (s *Server) handleLspServersList(w http.ResponseWriter, r *http.Request) {
 		"libDir":  lsp.LibDir(s.dataDir),
 		"servers": list,
 	})
+}
+
+// GET /api/lsp/servers/toolpaths -> the saved toolchain overrides.
+// PUT /api/lsp/servers/toolpaths {toolpaths:{key: path}} -> validate and
+// save them. The whole map is replaced on every PUT (last writer wins), so a
+// Reset is just the map minus that key. See
+// docs/lsp_toolchain_resolution_plan.md §2.
+func (s *Server) handleLspToolpaths(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodPut {
+		w.Header().Set("Allow", "GET, PUT")
+		writePlain(w, http.StatusMethodNotAllowed, "Method Not Allowed")
+		return
+	}
+	if s.validateRequest(w, r) == "" {
+		return
+	}
+	if r.Method == http.MethodGet {
+		writeJSON(w, http.StatusOK, map[string]any{"toolpaths": lsp.LoadToolOverrides(s.dataDir)})
+		return
+	}
+	var req struct {
+		Toolpaths map[string]string `json:"toolpaths"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return
+	}
+	saved, err := lsp.SaveToolOverrides(s.dataDir, req.Toolpaths)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"toolpaths": saved})
 }
 
 // POST /api/lsp/servers/install {name}

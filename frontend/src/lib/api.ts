@@ -245,6 +245,17 @@ export async function postJson<T>(path: string, body: unknown): Promise<T> {
   return readJson<T>(response, path);
 }
 
+/** PUT a JSON body, and read the JSON answer. */
+export async function putJson<T>(path: string, body: unknown): Promise<T> {
+  const response = await authFetch(path, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    cache: 'no-store',
+    body: JSON.stringify(body),
+  });
+  return readJson<T>(response, path);
+}
+
 /**
  * Logs the user out: drops the Bearer token cookie and the in-memory
  * credentials, then reloads so the app returns to the login surface.

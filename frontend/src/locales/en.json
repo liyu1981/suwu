@@ -1129,8 +1129,15 @@
     "requiresMissing": "not found on this machine",
     "toolSource": {
       "path": "on PATH",
-      "detected": "auto-detected"
+      "detected": "auto-detected",
+      "user": "custom",
+      "env": "env override"
     },
+    "toolSet": "Set path…",
+    "toolSave": "Save",
+    "toolReset": "Reset",
+    "toolResetHint": "Remove the override and go back to auto-detection",
+    "toolPathPlaceholder": "absolute path to {{tool}}",
     "unsupportedHint": "No build for this platform",
     "state": {
       "installed": "Installed",

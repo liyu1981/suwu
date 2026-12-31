@@ -1124,6 +1124,10 @@
     "languages": "语言：{{list}}",
     "requires": "需要 {{list}}",
     "requiresMissing": "本机未找到",
+    "toolSource": {
+      "path": "在 PATH 中",
+      "detected": "自动检测"
+    },
     "unsupportedHint": "此平台无可用构建",
     "state": {
       "installed": "已安装",

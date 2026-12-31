@@ -1127,6 +1127,10 @@
     "languages": "Languages: {{list}}",
     "requires": "Needs {{list}}",
     "requiresMissing": "not found on this machine",
+    "toolSource": {
+      "path": "on PATH",
+      "detected": "auto-detected"
+    },
     "unsupportedHint": "No build for this platform",
     "state": {
       "installed": "Installed",

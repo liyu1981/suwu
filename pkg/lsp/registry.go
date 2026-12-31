@@ -2,7 +2,6 @@ package lsp
 
 import (
 	"os"
-	"os/exec"
 )
 
 // State is what the Code Explorer settings page shows for one catalog entry.
@@ -39,9 +38,13 @@ type Status struct {
 	// machine. The row still offers Install (the server installs fine; it just
 	// cannot serve the language until the prerequisite appears), so the UI
 	// shows a hint rather than a broken button.
-	RequiresMet bool   `json:"requiresMet"`
-	Notes       string `json:"notes,omitempty"`
-	State       State  `json:"state"`
+	RequiresMet bool `json:"requiresMet"`
+	// Tools are the toolchain binaries the server's `requires` strings refer
+	// to (rustc, cargo, go, zig), each resolved against this machine. Empty
+	// when the server declares no recognisable prerequisites.
+	Tools []ToolResolution `json:"tools,omitempty"`
+	Notes string           `json:"notes,omitempty"`
+	State State            `json:"state"`
 	// Available is false when the catalog lists no asset for this platform.
 	Available bool     `json:"available"`
 	URL       string   `json:"url,omitempty"`
@@ -59,10 +62,12 @@ func Statuses(cat *Catalog, goos, goarch, dataDir string) ([]Status, error) {
 	out := make([]Status, 0, len(cat.Servers))
 	for i := range cat.Servers {
 		s := &cat.Servers[i]
+		tools := resolveTools(s.Requires)
 		st := Status{
 			Name: s.Name, Label: s.Label, Version: s.Version, Summary: s.Summary,
 			Homepage: s.Homepage, License: s.License, Languages: s.Languages,
-			Requires: s.Requires, RequiresMet: HasPrerequisite(s.Requires), Notes: s.Notes,
+			Requires: s.Requires, RequiresMet: toolsResolved(tools), Tools: tools,
+			Notes:     s.Notes,
 			Path:      ServerDir(dataDir, s.Name),
 			Platforms: s.PlatformsList(),
 		}
@@ -95,28 +100,4 @@ func Statuses(cat *Catalog, goos, goarch, dataDir string) ([]Status, error) {
 func dirExists(p string) bool {
 	info, err := os.Lstat(p)
 	return err == nil && info.IsDir()
-}
-
-// HasPrerequisite reports whether a display prerequisite is present on this
-// machine. The prerequisite strings are free text ("Go SDK 1.22+", "Zig"), so
-// this maps the known ones to a binary lookup; unknown strings are treated as
-// present rather than blocking an install.
-func HasPrerequisite(requires []string) bool {
-	for _, r := range requires {
-		switch r {
-		case "Go SDK 1.22+":
-			if _, err := exec.LookPath("go"); err != nil {
-				return false
-			}
-		case "Zig":
-			if _, err := exec.LookPath("zig"); err != nil {
-				return false
-			}
-		case "Rust toolchain":
-			if _, err := exec.LookPath("rustc"); err != nil {
-				return false
-			}
-		}
-	}
-	return true
 }

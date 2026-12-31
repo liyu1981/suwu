@@ -213,8 +213,8 @@ func (m *Manager) Attach(ctx context.Context, conn wsConn, pane, lang, root stri
 	// Announce the session to the browser: which server (and version) sits
 	// behind this socket, so the UI can label its status chip.
 	_ = conn.Write(ctx, websocket.MessageText, mustJSON(map[string]any{
-		"__suwu": "start",
-		"server": srv.Name,
+		"__suwu":  "start",
+		"server":  srv.Name,
 		"version": stamp.Version,
 	}))
 

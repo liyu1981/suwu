@@ -1,7 +1,8 @@
 # LSP toolchain resolution: auto-detect + user overrides
 
-Status: planned. Extends `docs/code_explorer_lsp_support_plan.md` (§ catalog
-servers with `requires`).
+Status: P0 implemented (resolver, registry consolidation, `tools` in the
+status response, read-only UI strip). P1–P3 pending. Extends
+`docs/code_explorer_lsp_support_plan.md` (§ catalog servers with `requires`).
 
 ## Problem
 

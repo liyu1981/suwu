@@ -35,6 +35,12 @@ const dangerBtn =
 
 const badge = 'rounded px-1.5 py-0.5 text-[11px] font-medium';
 
+/** i18n key per toolchain resolution source ("missing" reuses requiresMissing). */
+const TOOL_SOURCE_KEYS: Record<string, string> = {
+  path: 'lsp.toolSource.path',
+  detected: 'lsp.toolSource.detected',
+};
+
 export function LspServersSection() {
   const { t } = useTranslation();
   const [servers, setServers] = useState<LspServerStatus[] | null>(null);
@@ -155,12 +161,33 @@ function ServerRow({
             <>
               {' · '}
               {t('lsp.requires', { list: server.requires.join(', ') })}
-              {!server.requiresMet && (
+              {/* Bare suffix fallback for a server that reported no resolved
+                  tools (e.g. an older daemon). */}
+              {(!server.tools || server.tools.length === 0) && !server.requiresMet && (
                 <span className="text-amber-300"> ({t('lsp.requiresMissing')})</span>
               )}
             </>
           )}
         </p>
+        {server.tools && server.tools.length > 0 && (
+          <p className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px]">
+            {server.tools.map((tool) => {
+              const missing = tool.source === 'missing';
+              return (
+                <span
+                  key={tool.key}
+                  className={missing ? 'text-amber-300' : 'text-emerald-300'}
+                  title={tool.path || undefined}
+                >
+                  {missing ? '✗' : '✓'} <span className="font-mono">{tool.key}</span>
+                  {missing
+                    ? ` ${t('lsp.requiresMissing')}`
+                    : ` ${tool.path} (${t(TOOL_SOURCE_KEYS[tool.source])})`}
+                </span>
+              );
+            })}
+          </p>
+        )}
         {server.notes && (
           <p className="mt-0.5 text-[11px] leading-relaxed text-muted-foreground">{server.notes}</p>
         )}

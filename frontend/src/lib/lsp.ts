@@ -23,6 +23,21 @@ export interface LspStamp {
   bin: string;
 }
 
+/** How the server resolved a toolchain binary: on the daemon's PATH, found
+ * by probing well-known install locations, or not found at all. */
+export type LspToolSource = 'path' | 'detected' | 'missing';
+
+/** One toolchain binary (rustc, cargo, go, zig) a server's `requires`
+ * strings reference, resolved against the server's machine. The daemon often
+ * runs under systemd with a minimal PATH, so "not on PATH" does not mean
+ * "not installed" — see docs/lsp_toolchain_resolution_plan.md. */
+export interface LspToolStatus {
+  key: string;
+  /** Absolute path when resolved; empty when missing. */
+  path: string;
+  source: LspToolSource;
+}
+
 /** One catalog entry resolved against this machine. */
 export interface LspServerStatus {
   name: string;
@@ -37,6 +52,9 @@ export interface LspServerStatus {
   requires?: string[];
   /** False when a prerequisite is missing on this machine. */
   requiresMet: boolean;
+  /** Toolchain binaries the `requires` strings reference, resolved on the
+   * server. Absent or empty when the server declares none. */
+  tools?: LspToolStatus[];
   notes?: string;
   state: LspState;
   /** False when the catalog lists no asset for this platform. */

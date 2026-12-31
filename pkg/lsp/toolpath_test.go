@@ -1,0 +1,182 @@
+package lsp
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// fakeExec creates an executable file at path (parents included).
+func fakeExec(t *testing.T, path string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func errNotFound(string) (string, error) { return "", errors.New("not found") }
+
+func TestToolsForRequires(t *testing.T) {
+	if got := toolsForRequires("Rust toolchain"); len(got) != 2 || got[0] != ToolRustc || got[1] != ToolCargo {
+		t.Errorf(`toolsForRequires("Rust toolchain") = %v`, got)
+	}
+	if got := toolsForRequires("Go SDK 1.22+"); len(got) != 1 || got[0] != ToolGo {
+		t.Errorf(`toolsForRequires("Go SDK 1.22+") = %v`, got)
+	}
+	if got := toolsForRequires("Zig"); len(got) != 1 || got[0] != ToolZig {
+		t.Errorf(`toolsForRequires("Zig") = %v`, got)
+	}
+	// Unknown strings stay permissive: the check is a display hint.
+	if got := toolsForRequires("Something else"); got != nil {
+		t.Errorf(`toolsForRequires("Something else") = %v, want nil`, got)
+	}
+}
+
+func TestVersionLess(t *testing.T) {
+	cases := []struct {
+		a, b string
+		want bool
+	}{
+		{"1.9.0", "1.27.4", true},   // numeric per segment, not lexicographic
+		{"1.27.4", "1.9.0", false},  //
+		{"1.27", "1.27.4", true},    // prefix sorts first
+		{"1.27.4", "1.27.4", false}, // equal is not less
+		{"stable", "1.0.0", false},  // non-numeric lexicographic
+	}
+	for _, c := range cases {
+		if got := versionLess(c.a, c.b); got != c.want {
+			t.Errorf("versionLess(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}
+
+func TestResolveToolPathWins(t *testing.T) {
+	r := &resolver{
+		lookPath: func(key string) (string, error) {
+			if key == ToolGo {
+				return "/somewhere/on/path/go", nil
+			}
+			return "", errors.New("not found")
+		},
+		home:       t.TempDir(),
+		systemDirs: nil,
+	}
+	got := r.resolve(ToolGo)
+	if got.Source != ToolSourcePath || got.Path != "/somewhere/on/path/go" {
+		t.Errorf("resolve(go) = %+v, want PATH source", got)
+	}
+}
+
+func TestResolveToolProbesHome(t *testing.T) {
+	home := t.TempDir()
+	fakeExec(t, filepath.Join(home, ".cargo", "bin", "rustc"))
+	// Two asdf golang versions: the newer one must win despite sorting later
+	// lexicographically.
+	fakeExec(t, filepath.Join(home, ".asdf", "installs", "golang", "1.9.0", "go", "bin", "go"))
+	fakeExec(t, filepath.Join(home, ".asdf", "installs", "golang", "1.27.4", "go", "bin", "go"))
+	// zig uses the plain bin/ layout.
+	fakeExec(t, filepath.Join(home, ".asdf", "installs", "zig", "0.17.0", "bin", "zig"))
+	r := &resolver{lookPath: errNotFound, home: home, systemDirs: nil}
+
+	got := r.resolve(ToolRustc)
+	if got.Source != ToolSourceDetected || got.Path != filepath.Join(home, ".cargo", "bin", "rustc") {
+		t.Errorf("resolve(rustc) = %+v", got)
+	}
+	got = r.resolve(ToolGo)
+	if got.Source != ToolSourceDetected || got.Path != filepath.Join(home, ".asdf", "installs", "golang", "1.27.4", "go", "bin", "go") {
+		t.Errorf("resolve(go) picked %+v, want the 1.27.4 tree", got)
+	}
+	got = r.resolve(ToolZig)
+	if got.Source != ToolSourceDetected || got.Path != filepath.Join(home, ".asdf", "installs", "zig", "0.17.0", "bin", "zig") {
+		t.Errorf("resolve(zig) = %+v", got)
+	}
+}
+
+func TestResolveToolSkipsInertFiles(t *testing.T) {
+	home := t.TempDir()
+	// Not executable: must not count.
+	cargo := filepath.Join(home, ".cargo", "bin", "cargo")
+	if err := os.MkdirAll(filepath.Dir(cargo), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cargo, []byte("nope"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Dangling symlink: must not count.
+	zigLink := filepath.Join(home, ".local", "bin", "zig")
+	if err := os.MkdirAll(filepath.Dir(zigLink), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(home, "nowhere", "zig"), zigLink); err != nil {
+		t.Fatal(err)
+	}
+	r := &resolver{lookPath: errNotFound, home: home, systemDirs: nil}
+
+	if got := r.resolve(ToolCargo); got.Source != ToolSourceMissing {
+		t.Errorf("resolve(cargo) = %+v, want missing (non-executable)", got)
+	}
+	if got := r.resolve(ToolZig); got.Source != ToolSourceMissing {
+		t.Errorf("resolve(zig) = %+v, want missing (dangling symlink)", got)
+	}
+}
+
+func TestResolveToolMissingIsHermetic(t *testing.T) {
+	r := &resolver{lookPath: errNotFound, home: t.TempDir(), systemDirs: nil}
+	for _, key := range []string{ToolRustc, ToolCargo, ToolGo, ToolZig} {
+		if got := r.resolve(key); got.Source != ToolSourceMissing || got.Path != "" {
+			t.Errorf("resolve(%s) = %+v, want missing", key, got)
+		}
+	}
+}
+
+func TestResolveToolsDedupes(t *testing.T) {
+	// Entry count and keys do not depend on resolution success, so this is
+	// hermetic even though resolveTools goes through the real environment.
+	got := resolveTools([]string{"Rust toolchain", "Rust toolchain", "Go SDK 1.22+"})
+	if len(got) != 3 || got[0].Key != ToolRustc || got[1].Key != ToolCargo || got[2].Key != ToolGo {
+		t.Errorf("resolveTools dedup = %+v", got)
+	}
+	if tools := resolveTools([]string{"Unrecognised thing"}); tools != nil {
+		t.Errorf("unknown prerequisite should yield no tools, got %+v", tools)
+	}
+}
+
+func TestStatusesIncludeTools(t *testing.T) {
+	dataDir := testDataDir(t)
+	cat := &Catalog{Servers: []Server{{
+		Name: "rs-gopls", Version: "0.1.4", Bin: "gopls", Languages: []string{"go"},
+		Requires: []string{"Go SDK 1.22+"},
+		Platforms: map[string]Platform{
+			"linux-amd64": {Archive: ArchiveTarGz, URL: "https://example.test/x", SHA256: strings.Repeat("a", 64)},
+		},
+	}}}
+	list, err := Statuses(cat, "linux", "amd64", dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 {
+		t.Fatalf("unexpected statuses: %+v", list)
+	}
+	if len(list[0].Tools) != 1 || list[0].Tools[0].Key != ToolGo {
+		t.Errorf("tools = %+v, want one go entry", list[0].Tools)
+	}
+}
+
+func TestToolsResolved(t *testing.T) {
+	if !toolsResolved(nil) {
+		t.Error("empty tool list should count as resolved")
+	}
+	ok := []ToolResolution{{Key: ToolGo, Source: ToolSourceDetected}}
+	if !toolsResolved(ok) {
+		t.Error("all-detected should be resolved")
+	}
+	bad := append(ok, ToolResolution{Key: ToolZig, Source: ToolSourceMissing})
+	if toolsResolved(bad) {
+		t.Error("one missing should fail")
+	}
+}

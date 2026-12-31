@@ -1,10 +1,11 @@
 # LSP toolchain resolution: auto-detect + user overrides
 
-Status: P0+P1 implemented (resolver, registry consolidation, `tools` in the
+Status: P0–P2 implemented (resolver, registry consolidation, `tools` in the
 status response, read-only UI strip; toolpaths store, `GET/PUT
-/api/lsp/servers/toolpaths`, SUWU_* env overrides, Set/Reset UI). P2–P3
-pending. Extends `docs/code_explorer_lsp_support_plan.md` (§ catalog servers
-with `requires`).
+/api/lsp/servers/toolpaths`, SUWU_* env overrides, Set/Reset UI; spawn-time
+PATH injection with asdf `ASDF_DATA_DIR` handling). P3 (optional
+minimum-version parsing) pending. Extends
+`docs/code_explorer_lsp_support_plan.md` (§ catalog servers with `requires`).
 
 ## Problem
 

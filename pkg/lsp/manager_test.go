@@ -188,6 +188,106 @@ func TestAttachHandshakeAndCleanDetach(t *testing.T) {
 	}
 }
 
+// attachAndReadEnv drives a full attach handshake and returns the env fakelsp
+// reported seeing at start (FAKE_ENV_FILE). The fake server must already be
+// wrapped with replaceFakeWithScript, and the manager's catalog entry must
+// carry the Requires under test.
+func attachAndReadEnv(t *testing.T, m *Manager, root, envFile string) map[string]string {
+	t.Helper()
+	h := startWS(t, m)
+	conn, resp := h.dial("pane1", "fake", root)
+	if resp.StatusCode != http.StatusSwitchingProtocols {
+		t.Fatalf("upgrade failed: %d", resp.StatusCode)
+	}
+	initReq := `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"capabilities":{}}}`
+	if err := conn.Write(context.Background(), websocket.MessageText, []byte(initReq)); err != nil {
+		t.Fatal(err)
+	}
+	// Wait for the initialize answer: fakelsp writes the env file at start,
+	// before it reads anything, so the file exists by now.
+	for {
+		_, frame, err := conn.Read(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(frame), "__suwu") {
+			break
+		}
+	}
+	if err := conn.Close(websocket.StatusNormalClosure, "bye"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-h.attachErr:
+		if err != nil {
+			t.Fatalf("Attach: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("Attach did not return after detach")
+	}
+
+	raw, err := os.ReadFile(envFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var env map[string]string
+	if err := json.Unmarshal(raw, &env); err != nil {
+		t.Fatalf("bad env file %q: %v", raw, err)
+	}
+	return env
+}
+
+func TestAttachInjectsToolchainIntoChildEnv(t *testing.T) {
+	dataDir := t.TempDir()
+	root := t.TempDir()
+	m := testManager(t, dataDir)
+	// The fake server needs a toolchain prerequisite for injection to kick in.
+	m.cat.Servers[0].Requires = []string{"Go SDK 1.22+"}
+
+	// Pin `go` through the env override so resolution is deterministic.
+	toolchainDir := t.TempDir()
+	fakeExec(t, filepath.Join(toolchainDir, "bin", "go"))
+	t.Setenv("SUWU_GO", filepath.Join(toolchainDir, "bin", "go"))
+
+	envFile := filepath.Join(t.TempDir(), "env.json")
+	replaceFakeWithScript(t, dataDir, "FAKE_ENV_FILE="+envFile)
+
+	env := attachAndReadEnv(t, m, root, envFile)
+	sep := string(os.PathListSeparator)
+	wantDir := filepath.Join(toolchainDir, "bin")
+	if got := env["PATH"]; !strings.HasPrefix(got, wantDir+sep) {
+		t.Errorf("PATH = %q, want it to start with %q", got, wantDir)
+	}
+	if got := env["PATH"]; !strings.HasSuffix(got, os.Getenv("PATH")) {
+		t.Errorf("PATH = %q, want the daemon PATH preserved after the injected dir", got)
+	}
+	if _, ok := env["ASDF_DATA_DIR"]; ok {
+		t.Errorf("ASDF_DATA_DIR set without a shim: %q", env["ASDF_DATA_DIR"])
+	}
+}
+
+func TestAttachShimSetsAsdfDataDir(t *testing.T) {
+	dataDir := t.TempDir()
+	root := t.TempDir()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	m := testManager(t, dataDir)
+	m.cat.Servers[0].Requires = []string{"Go SDK 1.22+"}
+
+	// A shim hit needs ASDF_DATA_DIR for the shim to find its installs.
+	shim := filepath.Join(home, ".asdf", "shims", "go")
+	fakeExec(t, shim)
+	t.Setenv("SUWU_GO", shim)
+
+	envFile := filepath.Join(t.TempDir(), "env.json")
+	replaceFakeWithScript(t, dataDir, "FAKE_ENV_FILE="+envFile)
+
+	env := attachAndReadEnv(t, m, root, envFile)
+	if got := env["ASDF_DATA_DIR"]; got != filepath.Join(home, ".asdf") {
+		t.Errorf("ASDF_DATA_DIR = %q, want %q", got, filepath.Join(home, ".asdf"))
+	}
+}
+
 func TestDetachReapsServerThatIgnoresExit(t *testing.T) {
 	dataDir := t.TempDir()
 	root := t.TempDir()

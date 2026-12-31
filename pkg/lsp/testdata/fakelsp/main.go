@@ -5,6 +5,8 @@
 // Behaviour is steered with environment variables:
 //
 //	FAKE_PIDFILE       write the process id to this file on start
+//	FAKE_ENV_FILE      write PATH (and ASDF_DATA_DIR, if set) to this file as
+//	                   JSON on start, so tests can see the spawned env
 //	FAKE_CRASH=1       exit(1) immediately without reading anything
 //	FAKE_IGNORE_EXIT=1 never answer shutdown and never exit on exit
 //	FAKE_IGNORE_TERM=1 ignore SIGTERM (forces the SIGKILL escalation)
@@ -24,6 +26,15 @@ import (
 func main() {
 	if pf := os.Getenv("FAKE_PIDFILE"); pf != "" {
 		_ = os.WriteFile(pf, []byte(strconv.Itoa(os.Getpid())), 0o644)
+	}
+	if ef := os.Getenv("FAKE_ENV_FILE"); ef != "" {
+		env := map[string]string{"PATH": os.Getenv("PATH")}
+		if v, ok := os.LookupEnv("ASDF_DATA_DIR"); ok {
+			env["ASDF_DATA_DIR"] = v
+		}
+		if raw, err := json.Marshal(env); err == nil {
+			_ = os.WriteFile(ef, raw, 0o644)
+		}
 	}
 	if os.Getenv("FAKE_CRASH") == "1" {
 		os.Exit(1)

@@ -95,6 +95,65 @@ func toolsResolved(tools []ToolResolution) bool {
 	return true
 }
 
+// childEnv builds the environment for a language server process. The daemon
+// normally runs under systemd with a minimal PATH, and servers shell out to
+// their toolchain (gopls runs `go list`, rust-analyzer expands proc macros
+// through cargo, zls asks zig for its stdlib), so the directories of the
+// server's resolved toolchain binaries are prepended to PATH — user
+// overrides and auto-detection included. When a resolved path is an asdf
+// shim, ASDF_DATA_DIR is set so the shim can find its installs.
+func childEnv(base []string, tools []ToolResolution, home string) []string {
+	env := base
+	var dirs []string
+	shim := false
+	for _, res := range tools {
+		if res.Source == ToolSourceMissing || res.Path == "" {
+			continue
+		}
+		dir := filepath.Dir(res.Path)
+		if !slices.Contains(dirs, dir) {
+			dirs = append(dirs, dir)
+		}
+		if strings.Contains(filepath.ToSlash(res.Path), "/.asdf/shims/") {
+			shim = true
+		}
+	}
+	if len(dirs) > 0 {
+		sep := string(os.PathListSeparator)
+		injected := strings.Join(dirs, sep)
+		found := false
+		for i, e := range env {
+			if after, ok := strings.CutPrefix(e, "PATH="); ok {
+				if after != "" {
+					injected += sep + after
+				}
+				env[i] = "PATH=" + injected
+				found = true
+				break
+			}
+		}
+		if !found {
+			env = append(env, "PATH="+injected)
+		}
+	}
+	if shim && home != "" {
+		env = setEnvVar(env, "ASDF_DATA_DIR", filepath.Join(home, ".asdf"))
+	}
+	return env
+}
+
+// setEnvVar replaces an existing KEY= entry in place, or appends one.
+func setEnvVar(env []string, key, value string) []string {
+	prefix := key + "="
+	for i, e := range env {
+		if strings.HasPrefix(e, prefix) {
+			env[i] = prefix + value
+			return env
+		}
+	}
+	return append(env, prefix+value)
+}
+
 // vmAliases are the version-manager directory names per tool: asdf calls Go
 // "golang", mise calls it "go"; both call the Rust toolchain "rust".
 var vmAliases = map[string][]string{

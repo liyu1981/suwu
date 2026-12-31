@@ -190,7 +190,7 @@ func (m *Manager) Attach(ctx context.Context, conn wsConn, pane, lang, root stri
 
 	cmd := exec.Command(bin, srv.Args...)
 	cmd.Dir = root
-	cmd.Env = os.Environ()
+	cmd.Env = m.childEnv(srv)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		m.remove(pane)
@@ -236,6 +236,16 @@ func (m *Manager) Attach(ctx context.Context, conn wsConn, pane, lang, root stri
 	// gone, not merely on its way out. remove() is idempotent.
 	m.remove(pane, sess)
 	return err
+}
+
+// childEnv resolves the server's toolchain prerequisites — honouring the
+// user's toolpath overrides — and builds the child's environment from them,
+// so gopls & co can shell out to their toolchain even when the daemon itself
+// runs under a minimal systemd PATH.
+func (m *Manager) childEnv(srv *Server) []string {
+	overrides := LoadToolOverrides(m.dataDir)
+	home, _ := os.UserHomeDir()
+	return childEnv(os.Environ(), resolveTools(srv.Requires, overrides), home)
 }
 
 // pump runs the two directions until the socket ends, then tears the server

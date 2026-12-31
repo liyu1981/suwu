@@ -258,3 +258,74 @@ func TestStatusesHonoursToolpathOverrides(t *testing.T) {
 		t.Error("resolved override should satisfy the prerequisite")
 	}
 }
+
+func lookupEnvVar(t *testing.T, env []string, key string) (string, bool) {
+	t.Helper()
+	prefix := key + "="
+	for _, e := range env {
+		if strings.HasPrefix(e, prefix) {
+			return strings.TrimPrefix(e, prefix), true
+		}
+	}
+	return "", false
+}
+
+func TestChildEnvPrependsToolDirs(t *testing.T) {
+	base := []string{"HOME=/home/x", "PATH=/usr/bin:/bin"}
+	tools := []ToolResolution{
+		{Key: ToolGo, Path: "/opt/toolchains/go/bin/go", Source: ToolSourceDetected},
+		{Key: ToolRustc, Path: "/home/x/.cargo/bin/rustc", Source: ToolSourceUser},
+		{Key: ToolCargo, Path: "/home/x/.cargo/bin/cargo", Source: ToolSourceDetected}, // same dir: deduped
+		{Key: ToolZig, Source: ToolSourceMissing},                                      // skipped
+	}
+	env := childEnv(base, tools, "/home/x")
+	sep := string(os.PathListSeparator)
+	got, ok := lookupEnvVar(t, env, "PATH")
+	if !ok {
+		t.Fatal("PATH vanished")
+	}
+	want := "/opt/toolchains/go/bin" + sep + "/home/x/.cargo/bin" + sep + "/usr/bin:/bin"
+	if got != want {
+		t.Errorf("PATH = %q, want %q", got, want)
+	}
+	if _, ok := lookupEnvVar(t, env, "ASDF_DATA_DIR"); ok {
+		t.Error("ASDF_DATA_DIR set without a shim")
+	}
+}
+
+func TestChildEnvWithoutPATHAppends(t *testing.T) {
+	env := childEnv([]string{"HOME=/x"}, []ToolResolution{
+		{Key: ToolGo, Path: "/a/b/go", Source: ToolSourcePath},
+	}, "/x")
+	got, ok := lookupEnvVar(t, env, "PATH")
+	if !ok || got != "/a/b" {
+		t.Errorf("PATH = %q (found %v), want /a/b", got, ok)
+	}
+}
+
+func TestChildEnvShimSetsAsdfDataDir(t *testing.T) {
+	home := t.TempDir()
+	shim := filepath.Join(home, ".asdf", "shims", "go")
+	base := []string{"PATH=/usr/bin", "ASDF_DATA_DIR=/old"}
+	env := childEnv(base, []ToolResolution{
+		{Key: ToolGo, Path: shim, Source: ToolSourcePath},
+	}, home)
+	got, ok := lookupEnvVar(t, env, "ASDF_DATA_DIR")
+	if !ok || got != filepath.Join(home, ".asdf") {
+		t.Errorf("ASDF_DATA_DIR = %q (found %v), want %q", got, ok, filepath.Join(home, ".asdf"))
+	}
+	// The replaced entry must not be duplicated.
+	count := 0
+	for _, e := range env {
+		if strings.HasPrefix(e, "ASDF_DATA_DIR=") {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Errorf("ASDF_DATA_DIR appears %d times", count)
+	}
+	gotPath, _ := lookupEnvVar(t, env, "PATH")
+	if !strings.HasPrefix(gotPath, filepath.Join(home, ".asdf", "shims")+string(os.PathListSeparator)) {
+		t.Errorf("PATH = %q, want the shims dir first", gotPath)
+	}
+}

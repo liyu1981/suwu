@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useAtomValue } from 'jotai';
 import { useTileSessionState } from '../CommonTileContainer';
 import { FileTree } from './FileTree';
+import { LspLogsDialog } from './LspLogsDialog';
 import { OpenFileDialog } from './OpenFileDialog';
 import { SearchOccurrencesDialog } from './SearchOccurrencesDialog';
 import { useOccurrenceSearch } from './useOccurrenceSearch';
@@ -57,6 +58,7 @@ export function CodeExplorer() {
   });
   const search = useOccurrenceSearch(explorer.searchSelection);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [lspDialogOpen, setLspDialogOpen] = useState(false);
   const [homeDir, setHomeDir] = useState<string | null>(null);
   const background = useAtomValue(fileBrowserBgAtom);
 
@@ -138,6 +140,7 @@ export function CodeExplorer() {
         onSearch={openSearch}
         treeOpen={treeOpen}
         onToggleTree={() => setTreeOpen((value) => !value)}
+        lsp={explorer.lsp}
       />
 
       {(activeError || activeTab?.readOnly) && (
@@ -211,6 +214,7 @@ export function CodeExplorer() {
         onSave={() => explorer.save()}
         onReload={() => explorer.reload()}
         lsp={explorer.lsp}
+        onShowLsp={() => setLspDialogOpen(true)}
       />
 
       {notice && <Toast key={notice.id} message={notice.message} />}
@@ -222,6 +226,10 @@ export function CodeExplorer() {
           onOpenFile={openFromTree}
           onNewFile={explorer.openNewFile}
         />
+      )}
+
+      {lspDialogOpen && (
+        <LspLogsDialog lsp={explorer.lsp} onClose={() => setLspDialogOpen(false)} />
       )}
     </div>
   );

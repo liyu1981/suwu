@@ -81,6 +81,31 @@ func (m *Manager) catalog() (*Catalog, error) {
 	return cat, nil
 }
 
+// stderrTail keeps the last lines a language server wrote to stderr, so a
+// crash can be explained to the browser instead of the bare "closed its
+// stdio" that an EOF alone gives.
+type stderrTail struct {
+	mu    sync.Mutex
+	lines []string
+}
+
+const stderrTailLines = 6
+
+func (t *stderrTail) Line(line string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.lines = append(t.lines, line)
+	if len(t.lines) > stderrTailLines {
+		t.lines = t.lines[len(t.lines)-stderrTailLines:]
+	}
+}
+
+func (t *stderrTail) Text() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return strings.Join(t.lines, "; ")
+}
+
 // Session is one running language server bound to one pane.
 type Session struct {
 	mgr  *Manager
@@ -92,6 +117,8 @@ type Session struct {
 	// serialized by the pump that owns them.
 	stdin  io.WriteCloser
 	stdout io.ReadCloser
+	// stderr collects the server's last stderr lines for crash explanations.
+	stderr *stderrTail
 	// exited is closed when cmd.Wait has returned: the process is gone and
 	// reaped, whatever the reason.
 	exited chan struct{}
@@ -155,6 +182,7 @@ func (m *Manager) Attach(ctx context.Context, conn wsConn, pane, lang, root stri
 		pane:   pane,
 		lang:   lang,
 		root:   root,
+		stderr: &stderrTail{},
 		exited: make(chan struct{}),
 	}
 	m.sessions[pane] = sess
@@ -173,7 +201,7 @@ func (m *Manager) Attach(ctx context.Context, conn wsConn, pane, lang, root stri
 		m.remove(pane)
 		return fmt.Errorf("start %s: %w", srv.Name, err)
 	}
-	cmd.Stderr = stderrLogger{server: srv.Name}
+	cmd.Stderr = stderrLogger{server: srv.Name, tail: sess.stderr}
 	if err := cmd.Start(); err != nil {
 		m.remove(pane)
 		return fmt.Errorf("start %s: %w", srv.Name, err)
@@ -270,11 +298,19 @@ func (s *Session) pump(ctx context.Context, conn wsConn) error {
 			}
 			return err
 		case err := <-serverDone:
-			// The language server died on its own. Announce it and end the
-			// session; the client decides whether to reconnect.
+			// The language server died on its own. Announce it — with the last
+			// stderr lines when there are any, since "closed its stdio" alone
+			// never explains a startup crash — and end the session; the client
+			// decides whether to reconnect.
+			reason := errString(err)
+			if s.stderr != nil {
+				if tail := s.stderr.Text(); tail != "" {
+					reason = fmt.Sprintf("%s (server stderr: %s)", reason, tail)
+				}
+			}
 			_ = conn.Write(ctx, websocket.MessageText, mustJSON(map[string]any{
 				"__suwu": "close",
-				"reason": errString(err),
+				"reason": reason,
 			}))
 			return nil
 		case data := <-frames:
@@ -339,15 +375,19 @@ func (m *Manager) Active() int {
 }
 
 // stderrLogger forwards a language server's stderr to the server log, tagged
-// with which server produced it.
+// with which server produced it, and keeps the last lines for crash reports.
 type stderrLogger struct {
 	server string
+	tail   *stderrTail
 }
 
 func (l stderrLogger) Write(p []byte) (int, error) {
 	for _, line := range strings.Split(strings.TrimRight(string(p), "\n"), "\n") {
 		if line != "" {
 			slog.Debug("language server stderr", "server", l.server, "line", line)
+			if l.tail != nil {
+				l.tail.Line(line)
+			}
 		}
 	}
 	return len(p), nil

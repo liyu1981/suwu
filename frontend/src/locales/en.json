@@ -536,7 +536,11 @@
       "restart": "Click to restart",
       "noFile": "Open a file to start the language server",
       "noLanguage": "No language server for this file type",
-      "noRoot": "No workspace root for this tile"
+      "noRoot": "No workspace root for this tile",
+      "details": "Click for logs and restart",
+      "dialogTitle": "Language server",
+      "restartAction": "Restart",
+      "logsEmpty": "No logs yet"
     },
     "search": {
       "title": "Find Occurrences",

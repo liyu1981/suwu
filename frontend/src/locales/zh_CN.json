@@ -534,7 +534,11 @@
       "restart": "点击重启",
       "noFile": "打开文件后才能启动语言服务器",
       "noLanguage": "此文件类型没有语言服务器",
-      "noRoot": "此卡片没有工作区根目录"
+      "noRoot": "此卡片没有工作区根目录",
+      "details": "点击查看日志并重启",
+      "dialogTitle": "语言服务器",
+      "restartAction": "重启",
+      "logsEmpty": "暂无日志"
     },
     "search": {
       "title": "查找出现位置",

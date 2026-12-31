@@ -137,6 +137,20 @@ export function completionToMonaco(item: CompletionItem): monaco.languages.Compl
     sortText: item.sortText,
     filterText: item.filterText,
   };
+  // Servers that answer with an edit instead of a bare insertText: honour the
+  // edit's text and range (Edit/AnnotatedTextEdit, or InsertReplaceEdit).
+  const edit = item.textEdit as
+    | { range?: unknown; newText?: unknown; insert?: unknown; replace?: unknown }
+    | undefined;
+  if (edit && typeof edit.newText === 'string') {
+    result.insertText = edit.newText;
+    if (edit.range) {
+      result.range = monacoRange(edit.range as unknown as Parameters<typeof monacoRange>[0]);
+    }
+  } else if (edit && typeof edit.insert === 'string' && typeof edit.replace === 'string') {
+    result.insertText = edit.insert;
+    result.range = monacoRange(edit.replace as unknown as Parameters<typeof monacoRange>[0]);
+  }
   if (item.documentation !== undefined && item.documentation !== null) {
     if (typeof item.documentation === 'string') {
       result.documentation = { value: item.documentation };

@@ -30,6 +30,41 @@ const SUPPORTED_LANGUAGES = new Set(['rust', 'python', 'typescript', 'javascript
 
 const MARKER_OWNER = 'suwu-lsp';
 const CHANGE_DEBOUNCE_MS = 150;
+/** Ring-buffer bound for the log list the status dialog shows. */
+const MAX_LOG_ENTRIES = 300;
+
+/** Monaco numbers trigger kinds from 0; LSP numbers them from 1. */
+const TRIGGER_KIND_TO_LSP: Record<number, number> = { 0: 1, 1: 2, 2: 3 };
+
+/**
+ * Characters that re-open the suggestion widget. Without these Monaco only
+ * fires the provider on word characters, so typing `self.` would never ask
+ * the language server for member completions.
+ */
+const TRIGGER_CHARACTERS: Record<string, string[]> = {
+  python: ['.', "'", '"'],
+  typescript: ['.', "'", '"', '@', '#'],
+  javascript: ['.', "'", '"', '@', '#'],
+  rust: ['.', ':'],
+  go: ['.', ':'],
+  zig: ['.', ':', '@'],
+};
+const DEFAULT_TRIGGER_CHARACTERS = ['.', "'", '"'];
+
+export interface LspLogEntry {
+  time: number;
+  text: string;
+}
+
+/**
+ * Known precondition errors map to translated keys; anything else is the
+ * server's or bridge's own message, already user-facing.
+ */
+export const LSP_ERROR_KEYS: Record<string, string> = {
+  noFile: 'codeExplorer.lsp.noFile',
+  noLanguage: 'codeExplorer.lsp.noLanguage',
+  noRoot: 'codeExplorer.lsp.noRoot',
+};
 
 export interface LspStatus {
   state: LspState;
@@ -41,6 +76,8 @@ export interface LspStatus {
 export interface LspSession {
   status: LspStatus;
   enabled: boolean;
+  /** Lifecycle + server log lines for the current tile session, oldest first. */
+  logs: LspLogEntry[];
   toggle: () => void;
   restart: () => void;
   /** Call after a successful save so the server re-reads the file. */
@@ -63,14 +100,51 @@ export function useLspSession(options: UseLspOptions): LspSession {
 
   const [enabled, setEnabled] = useState(false);
   const [status, setStatus] = useState<LspStatus>({ state: 'off' });
+  const [logs, setLogs] = useState<LspLogEntry[]>([]);
   const [restartNonce, setRestartNonce] = useState(0);
+
+  const appendLog = useCallback((text: string) => {
+    setLogs((prev) => {
+      const next = [...prev, { time: Date.now(), text }];
+      return next.length > MAX_LOG_ENTRIES ? next.slice(next.length - MAX_LOG_ENTRIES) : next;
+    });
+  }, []);
+
+  /**
+   * Push any debounced keystroke to the server before a feature request:
+   * completion fires the instant `.` is typed, while didChange waits 150ms —
+   * without the flush the server analyzes stale text and answers with a
+   * context-free fallback list instead of scoped members.
+   */
+  const flushDoc = useCallback((uri: string) => {
+    const doc = docsRef.current.get(uri);
+    const client = clientRef.current;
+    if (!doc || !client || !doc.pending || doc.model.isDisposed()) return;
+    window.clearTimeout(doc.timer);
+    doc.pending = false;
+    doc.version += 1;
+    client.didChange(uri, doc.version, doc.model.getValue());
+  }, []);
 
   const clientRef = useRef<LspClient | null>(null);
   const providerDisposables = useRef<monaco.IDisposable[]>([]);
-  /** uri -> { version, listener, timer } for documents this session synced. */
+  /** uri -> change-sync state for documents this session opened. */
   const docsRef = useRef(
-    new Map<string, { version: number; listener: monaco.IDisposable | null; timer: number }>(),
+    new Map<
+      string,
+      {
+        version: number;
+        listener: monaco.IDisposable | null;
+        timer: number;
+        /** True while a keystroke waits for the debounced didChange. */
+        pending: boolean;
+        model: monaco.editor.ITextModel;
+      }
+    >(),
   );
+  /** Completion answers are logged to the dialog, capped per session. */
+  const completionLogsRef = useRef(0);
+  const MAX_COMPLETION_LOGS = 12;
 
   const tabsRef = useRef(tabs);
   tabsRef.current = tabs;
@@ -91,6 +165,7 @@ export function useLspSession(options: UseLspOptions): LspSession {
   const teardown = useCallback(() => {
     const client = clientRef.current;
     clientRef.current = null;
+    if (client) appendLog('stopping\u2026');
     for (const disposables of [providerDisposables.current]) {
       for (const disposable of disposables) disposable.dispose();
     }
@@ -103,7 +178,7 @@ export function useLspSession(options: UseLspOptions): LspSession {
     for (const tab of tabsRef.current) clearMarkers(tab.model);
     client?.stop();
     setStatus({ state: 'off' });
-  }, [clearMarkers]);
+  }, [clearMarkers, appendLog]);
 
   // The session effect: starts when toggled on, restarts when the active
   // language changes, tears down when toggled off or unmounted.
@@ -134,6 +209,9 @@ export function useLspSession(options: UseLspOptions): LspSession {
     }
 
     let cancelled = false;
+    // One log line per state transition, not per callback: the bridge's
+    // announcement re-fires onState with the same state plus the server info.
+    let loggedState: LspState | null = null;
     const client = new LspClient({
       pane: paneId,
       lang,
@@ -146,6 +224,18 @@ export function useLspSession(options: UseLspOptions): LspSession {
           version: info?.version,
           error: state === 'error' ? error : undefined,
         });
+        if (state !== loggedState) {
+          loggedState = state;
+          appendLog(
+            state === 'ready'
+              ? `ready\u2026${info ? ` ${info.name}${info.version ? ` v${info.version}` : ''}` : ''}`
+              : state === 'error'
+                ? `error\u2026${error ?? ''}`
+                : state === 'starting'
+                  ? 'starting\u2026'
+                  : 'stopped',
+          );
+        }
       },
       onDiagnostics: (uri, diagnostics) => {
         const model = findModel(tabsRef.current, uri);
@@ -154,9 +244,12 @@ export function useLspSession(options: UseLspOptions): LspSession {
       },
       onLog: (message) => {
         console.debug('[suwu lsp]', message);
+        if (!cancelled) appendLog(message);
       },
     });
     clientRef.current = client;
+    setLogs([]);
+    completionLogsRef.current = 0;
 
     // Feature providers, registered for the session's language only.
     const selector: monaco.languages.LanguageSelector = { scheme: 'file', language: lang };
@@ -165,11 +258,9 @@ export function useLspSession(options: UseLspOptions): LspSession {
         provideHover: async (model, position) => {
           if (clientRef.current !== client) return null;
           try {
-            const hover = await client.hover(
-              uriToString(model.uri),
-              position.lineNumber - 1,
-              position.column - 1,
-            );
+            const uri = uriToString(model.uri);
+            flushDoc(uri);
+            const hover = await client.hover(uri, position.lineNumber - 1, position.column - 1);
             return hoverToMonaco(hover);
           } catch {
             return null;
@@ -177,15 +268,33 @@ export function useLspSession(options: UseLspOptions): LspSession {
         },
       }),
       monaco.languages.registerCompletionItemProvider(selector, {
-        provideCompletionItems: async (model, position) => {
+        triggerCharacters: TRIGGER_CHARACTERS[lang] ?? DEFAULT_TRIGGER_CHARACTERS,
+        provideCompletionItems: async (model, position, context) => {
           if (clientRef.current !== client) return { suggestions: [] };
           try {
+            const uri = uriToString(model.uri);
+            flushDoc(uri);
             const items = await client.completion(
-              uriToString(model.uri),
+              uri,
               position.lineNumber - 1,
               position.column - 1,
+              {
+                triggerKind: TRIGGER_KIND_TO_LSP[context.triggerKind] ?? 1,
+                triggerCharacter: context.triggerCharacter,
+              },
             );
-            return completionListToMonaco(items);
+            const list = completionListToMonaco(items);
+            if (completionLogsRef.current < MAX_COMPLETION_LOGS) {
+              completionLogsRef.current += 1;
+              const preview = list.suggestions
+                .slice(0, 3)
+                .map((item) => item.label)
+                .join(', ');
+              appendLog(
+                `completion ${position.lineNumber}:${position.column} -> ${list.suggestions.length} items${preview ? ` (${preview})` : ''}`,
+              );
+            }
+            return list;
           } catch {
             return { suggestions: [] };
           }
@@ -195,12 +304,10 @@ export function useLspSession(options: UseLspOptions): LspSession {
         provideDefinition: async (model, position) => {
           if (clientRef.current !== client) return [];
           try {
+            const uri = uriToString(model.uri);
+            flushDoc(uri);
             const targets = definitionToTargets(
-              await client.definition(
-                uriToString(model.uri),
-                position.lineNumber - 1,
-                position.column - 1,
-              ),
+              await client.definition(uri, position.lineNumber - 1, position.column - 1),
             );
             if (targets.length === 0) return [];
             const currentUri = uriToString(model.uri);
@@ -255,11 +362,19 @@ export function useLspSession(options: UseLspOptions): LspSession {
       liveUris.add(uri);
       const existing = docsRef.current.get(uri);
       if (existing) continue;
-      const doc = { version: 1, listener: null as monaco.IDisposable | null, timer: 0 };
+      const doc = {
+        version: 1,
+        listener: null as monaco.IDisposable | null,
+        timer: 0,
+        pending: false,
+        model: tab.model,
+      };
       doc.listener = tab.model.onDidChangeContent(() => {
+        doc.pending = true;
         window.clearTimeout(doc.timer);
         doc.timer = window.setTimeout(() => {
           if (clientRef.current !== client || tab.model.isDisposed()) return;
+          doc.pending = false;
           doc.version += 1;
           client.didChange(uri, doc.version, tab.model.getValue());
         }, CHANGE_DEBOUNCE_MS);
@@ -277,12 +392,6 @@ export function useLspSession(options: UseLspOptions): LspSession {
       clearMarkers(model);
     }
   }, [tabs, status.state, clearMarkers]);
-
-  // Report status to the tile toolbar (outside the iframe).
-  useEffect(() => {
-    if (window.parent === window) return;
-    window.parent.postMessage({ type: 'code-lsp-status', status }, '*');
-  }, [status]);
 
   // While LSP serves TypeScript/JavaScript, switch the editor's built-in TS
   // service off so squiggles are not doubled (plan §6). Restored on teardown.
@@ -315,7 +424,7 @@ export function useLspSession(options: UseLspOptions): LspSession {
     }
   }, []);
 
-  return { status, enabled, toggle, restart, didSave };
+  return { status, enabled, logs, toggle, restart, didSave };
 }
 
 function findModel(tabs: CodeTab[], uri: string): monaco.editor.ITextModel | null {

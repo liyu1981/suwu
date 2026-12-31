@@ -34,9 +34,12 @@ New/moved pieces:
 
 ## 3. Lifecycle — manual on, off when the tile closes
 
-- **Off by default.** A new toggle button in the Code Explorer tile toolbar
-  (`frontend/src/wm/plugins/code.tsx` → `CodeToolbar`): "LSP", with state
-  `off | starting | ready | error` for the active tab's language.
+- **Off by default.** A toggle button in the Code Explorer tab bar
+  (`frontend/src/components/codeexplorer/TabBar.tsx`, next to the tree/search/
+  open-file buttons): "LSP", with state `off | starting | ready | error` for
+  the active tab's language. (It briefly lived in the WM tile toolbar in
+  `frontend/src/wm/plugins/code.tsx`; moved into the tab bar because the corner
+  toolbar is hover-only and easy to miss.)
 - **Switching on**: the client resolves the tile's workspace root (the tile's
   `dir` param, or the common base directory of open tabs) and opens
   `/ws/lsp?pane=…&lang=…&root=…&token=…`. The server spawns the server binary from

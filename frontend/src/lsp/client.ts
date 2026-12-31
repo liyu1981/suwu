@@ -69,6 +69,7 @@ export class LspClient {
   async start(): Promise<void> {
     this.stopped = false;
     this.setState('starting');
+    this.opts.onLog?.('connecting to the language server bridge\u2026');
     const { token } = await fetchToken();
     if (this.stopped) return;
     const params = new URLSearchParams({
@@ -92,7 +93,55 @@ export class LspClient {
       // onclose always follows; the reason lives there.
     };
 
-    await this.initialize();
+    try {
+      // The socket must be open before the first frame goes out: sending
+      // initialize while the socket is still CONNECTING failed the handshake
+      // outright, and the language server then answered every later request
+      // with "expected initialize request".
+      await this.waitOpen(ws);
+      if (this.stopped) return;
+      await this.initialize();
+    } catch (error) {
+      // A failed start must not leave a live socket behind: requests sent on
+      // it would reach the server with no initialize behind them.
+      this.stopped = true;
+      this.ws = null;
+      try {
+        ws.close();
+      } catch {
+        // Already going away.
+      }
+      throw error;
+    }
+  }
+
+  /** Resolves once the socket is open; rejects on close or after 10s. */
+  private waitOpen(ws: WebSocket): Promise<void> {
+    return new Promise((resolve, reject) => {
+      if (ws.readyState === WebSocket.OPEN) {
+        resolve();
+        return;
+      }
+      const timer = window.setTimeout(() => {
+        cleanup();
+        reject(new Error('timed out connecting to the language server bridge'));
+      }, 10_000);
+      const onOpen = () => {
+        cleanup();
+        resolve();
+      };
+      const onClose = (event: CloseEvent) => {
+        cleanup();
+        reject(new Error(event.reason || `connection closed before opening (code ${event.code})`));
+      };
+      const cleanup = () => {
+        window.clearTimeout(timer);
+        ws.removeEventListener('open', onOpen);
+        ws.removeEventListener('close', onClose);
+      };
+      ws.addEventListener('open', onOpen);
+      ws.addEventListener('close', onClose);
+    });
   }
 
   /** Ask the server to shut down and close the socket. Best-effort: the
@@ -150,10 +199,21 @@ export class LspClient {
     });
   }
 
-  completion(uri: string, line: number, character: number): Promise<CompletionItem[] | null> {
+  completion(
+    uri: string,
+    line: number,
+    character: number,
+    /**
+     * LSP trigger context: 1 = invoked, 2 = trigger character, 3 =
+     * incomplete-completions retrigger. Callers convert from their own
+     * numbering; defaults to a plain invocation.
+     */
+    context?: { triggerKind: number; triggerCharacter?: string },
+  ): Promise<CompletionItem[] | null> {
     return this.request<CompletionItem[] | null>('textDocument/completion', {
       textDocument: { uri },
       position: { line, character },
+      context: context ?? { triggerKind: 1 },
     });
   }
 
@@ -189,7 +249,10 @@ export class LspClient {
           publishDiagnostics: { relatedInformation: true },
         },
         workspace: { configuration: true, applyEdit: false, workspaceFolders: true },
-        window: { showMessage: {}, showDocument: {} },
+        // No showDocument: the client does not handle window/showDocument,
+        // and ty 1.5.0 rejects an empty showDocument capability outright
+        // ("missing field `support`"), killing the session mid-handshake.
+        window: { showMessage: {} },
         general: { positionEncodings: ['utf-16'] },
       },
     });
@@ -212,6 +275,9 @@ export class LspClient {
         name: String(msg.server ?? ''),
         version: msg.version === undefined ? undefined : String(msg.version),
       };
+      this.opts.onLog?.(
+        `bridge announced: ${this.info.name}${this.info.version ? ` v${this.info.version}` : ''}`,
+      );
       this.opts.onState(this.state, this.info);
       return;
     }
@@ -321,9 +387,15 @@ export class LspClient {
       if (entry) {
         this.pending.delete(id);
         entry.resolve(null);
+        this.opts.onLog?.('a request went unanswered for 15s; continuing without its result');
       }
     }, 15_000);
-    promise.finally(() => clearTimeout(timer));
+    // Two handlers, not .finally(): .finally() returns a derived promise that
+    // also rejects when the request fails, and nothing handles that one.
+    promise.then(
+      () => clearTimeout(timer),
+      () => clearTimeout(timer),
+    );
     ws.send(JSON.stringify({ jsonrpc: '2.0', id, method, params }));
     return promise;
   }

@@ -277,8 +277,9 @@ export function useCodeExplorer(
     [activate, openPath],
   );
 
-  // The language-server session lives beside the tabs it serves; the ref lets
-  // save() and the toolbar IPC reach it without re-creating callbacks.
+  // The language-server session lives beside the tabs it serves; the ref
+  // lets save() reach it without re-creating callbacks. The TabBar toggles
+  // it directly through the returned `lsp` object.
   const lsp = useLspSession({
     paneId: tile.paneId,
     tileDefaultDir: tile.tileDefaultDir,
@@ -623,7 +624,6 @@ export function useCodeExplorer(
       else if (data?.type === 'code-reload') void reloadRef.current();
       else if (data?.type === 'code-open') setOpenSignal((value) => value + 1);
       else if (data?.type === 'code-search') setSearchSignal((value) => value + 1);
-      else if (data?.type === 'code-lsp-toggle') lspRef.current?.toggle();
     };
     window.addEventListener('message', onMsg);
     return () => window.removeEventListener('message', onMsg);

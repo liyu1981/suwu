@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { LspSession } from './useLsp';
+import { LSP_ERROR_KEYS, type LspSession } from './useLsp';
 
 interface StatusBarProps {
   path: string | null;
@@ -15,6 +15,8 @@ interface StatusBarProps {
   onReload: () => void;
   /** The tile's language-server session; the chip appears once it is on. */
   lsp?: LspSession | null;
+  /** The chip opens the language-server log dialog. */
+  onShowLsp: () => void;
 }
 
 const btn =
@@ -33,6 +35,7 @@ export function StatusBar({
   onSave,
   onReload,
   lsp,
+  onShowLsp,
 }: StatusBarProps) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
@@ -61,19 +64,14 @@ export function StatusBar({
 
   // The chip's tooltip: a known precondition error is translated, anything
   // else is the server's own message (already user-facing).
-  const lspErrorKey: Record<string, string> = {
-    noFile: 'codeExplorer.lsp.noFile',
-    noLanguage: 'codeExplorer.lsp.noLanguage',
-    noRoot: 'codeExplorer.lsp.noRoot',
-  };
   const lspTitle = lsp
     ? [
         lsp.status.error
-          ? lspErrorKey[lsp.status.error]
-            ? t(lspErrorKey[lsp.status.error])
+          ? LSP_ERROR_KEYS[lsp.status.error]
+            ? t(LSP_ERROR_KEYS[lsp.status.error])
             : lsp.status.error
           : '',
-        t('codeExplorer.lsp.restart'),
+        t('codeExplorer.lsp.details'),
       ]
         .filter(Boolean)
         .join(' — ')
@@ -135,7 +133,7 @@ export function StatusBar({
       {lsp && lsp.status.state !== 'off' && (
         <button
           type="button"
-          onClick={lsp.restart}
+          onClick={onShowLsp}
           title={lspTitle}
           className="flex shrink-0 items-center gap-1 rounded px-1 py-0.5 transition hover:bg-white/10 hover:text-white/80"
         >

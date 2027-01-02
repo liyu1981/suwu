@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-29",
+  "updatedAt": "2027-01-03",
   "tools": [
     {
       "name": "rg",
@@ -55,6 +55,30 @@
           "entries": [
             {
               "file": "rg",
+              "mode": "0755"
+            }
+          ]
+        },
+        "windows-amd64": {
+          "archive": "zip",
+          "url": "https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-x86_64-pc-windows-msvc.zip",
+          "sha256": "f418ae83e63046a94a7b5f3a44bf3a169f66e689164856ecee02547131c73931",
+          "strip": 1,
+          "entries": [
+            {
+              "file": "rg.exe",
+              "mode": "0755"
+            }
+          ]
+        },
+        "windows-arm64": {
+          "archive": "zip",
+          "url": "https://github.com/BurntSushi/ripgrep/releases/download/16.0.0/ripgrep-16.0.0-aarch64-pc-windows-msvc.zip",
+          "sha256": "3302ede09745d33ca2b287bf3c6434c54cb35c3b408a7d3a265939961add5a1a",
+          "strip": 1,
+          "entries": [
+            {
+              "file": "rg.exe",
               "mode": "0755"
             }
           ]
@@ -117,6 +141,28 @@
               "mode": "0755"
             }
           ]
+        },
+        "windows-amd64": {
+          "archive": "zip",
+          "url": "https://github.com/junegunn/fzf/releases/download/v0.76.0/fzf-0.76.0-windows_amd64.zip",
+          "sha256": "5d6a8aa923a912ca29e06e954387f7fae12db33e65d8b3600e370c2657763c42",
+          "entries": [
+            {
+              "file": "fzf.exe",
+              "mode": "0755"
+            }
+          ]
+        },
+        "windows-arm64": {
+          "archive": "zip",
+          "url": "https://github.com/junegunn/fzf/releases/download/v0.76.0/fzf-0.76.0-windows_arm64.zip",
+          "sha256": "5d72b6b1678d49466dc694ac4f6937bdbf92abbcb6dbc7671c2c93d9ec912ca6",
+          "entries": [
+            {
+              "file": "fzf.exe",
+              "mode": "0755"
+            }
+          ]
         }
       }
     },
@@ -173,6 +219,88 @@
           "entries": [
             {
               "file": "asdf",
+              "mode": "0755"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "mise",
+      "label": "mise",
+      "version": "2027.1.1",
+      "summary": "Cross-platform version manager \u2014 the asdf replacement on Windows.",
+      "homepage": "https://github.com/jdx/mise",
+      "license": "MIT",
+      "platforms": {
+        "linux-amd64": {
+          "archive": "tar.gz",
+          "url": "https://github.com/jdx/mise/releases/download/v2027.1.1/mise-v2027.1.1-linux-x64-musl.tar.gz",
+          "sha256": "8c3cf5b2b0136b54d6f4d2eb0c560a4d7b54adb93fbeb1619529a06ffc9a166f",
+          "strip": 2,
+          "entries": [
+            {
+              "file": "mise",
+              "mode": "0755"
+            }
+          ]
+        },
+        "linux-arm64": {
+          "archive": "tar.gz",
+          "url": "https://github.com/jdx/mise/releases/download/v2027.1.1/mise-v2027.1.1-linux-arm64-musl.tar.gz",
+          "sha256": "97e10f5ddbbdb56bc4f1c704bf00aa7dc526b551198e786d0db849fb676ec930",
+          "strip": 2,
+          "entries": [
+            {
+              "file": "mise",
+              "mode": "0755"
+            }
+          ]
+        },
+        "darwin-amd64": {
+          "archive": "tar.gz",
+          "url": "https://github.com/jdx/mise/releases/download/v2027.1.1/mise-v2027.1.1-macos-x64.tar.gz",
+          "sha256": "70321df7402b81551729b722fe4f1020fca60f866e4e96561650d1b32d922f18",
+          "strip": 2,
+          "entries": [
+            {
+              "file": "mise",
+              "mode": "0755"
+            }
+          ]
+        },
+        "darwin-arm64": {
+          "archive": "tar.gz",
+          "url": "https://github.com/jdx/mise/releases/download/v2027.1.1/mise-v2027.1.1-macos-arm64.tar.gz",
+          "sha256": "cf61f5b6c01fe2616919759cfdecb4e730837a5b83f49ce2fe974ac16ea72de6",
+          "strip": 2,
+          "entries": [
+            {
+              "file": "mise",
+              "mode": "0755"
+            }
+          ]
+        },
+        "windows-amd64": {
+          "archive": "zip",
+          "url": "https://github.com/jdx/mise/releases/download/v2027.1.1/mise-v2027.1.1-windows-x64.zip",
+          "sha256": "8d2815975eaea03df9adbe856f69e5c3b7e13164eaf393b823c8dd79aef27e44",
+          "strip": 2,
+          "entries": [
+            {
+              "file": "mise.exe",
+              "mode": "0755"
+            }
+          ]
+        },
+        "windows-arm64": {
+          "archive": "zip",
+          "url": "https://github.com/jdx/mise/releases/download/v2027.1.1/mise-v2027.1.1-windows-arm64.zip",
+          "sha256": "dec5e586789a6c4d9e80159a2c2c36362d335bdce0d013c700b45fe8c398d1ac",
+          "strip": 2,
+          "entries": [
+            {
+              "file": "mise.exe",
               "mode": "0755"
             }
           ]
@@ -282,6 +410,30 @@
           "entries": [
             {
               "file": "pig",
+              "mode": "0755"
+            }
+          ]
+        },
+        "windows-amd64": {
+          "archive": "zip",
+          "url": "https://github.com/Pi-in-Go/PiG/releases/download/v0.9.5/pig-0.9.5-windows-amd64.zip",
+          "sha256": "2821b65359195198d230d6b9c0068c305b58d8b0bb363b211a7e5db3c6e5450c",
+          "strip": 1,
+          "entries": [
+            {
+              "file": "pig.exe",
+              "mode": "0755"
+            }
+          ]
+        },
+        "windows-arm64": {
+          "archive": "zip",
+          "url": "https://github.com/Pi-in-Go/PiG/releases/download/v0.9.5/pig-0.9.5-windows-arm64.zip",
+          "sha256": "68579d0e0725ab4948c407f2c344754979d2d7283f5baf7bc99a2e8839706b74",
+          "strip": 1,
+          "entries": [
+            {
+              "file": "pig.exe",
               "mode": "0755"
             }
           ]
@@ -404,6 +556,25 @@
               "mode": "0755"
             }
           ]
+        },
+        "windows-amd64": {
+          "archive": "zip",
+          "url": "https://releases.herdr.dev/core/0.1.23/herdr-core-windows-x86_64.zip",
+          "sha256": "453e31fdb4827b087ae0e8e596e73882fe66be0d6c9e9d27afe4a90f8b31d723",
+          "entries": [
+            {
+              "file": "herdr-core.exe",
+              "mode": "0755"
+            },
+            {
+              "file": "conpty/conpty.dll",
+              "mode": "0644"
+            },
+            {
+              "file": "conpty/x64/OpenConsole.exe",
+              "mode": "0755"
+            }
+          ]
         }
       }
     },
@@ -459,6 +630,28 @@
           "entries": [
             {
               "file": "fresh",
+              "mode": "0755"
+            }
+          ]
+        },
+        "windows-amd64": {
+          "archive": "zip",
+          "url": "https://github.com/sinelaw/fresh/releases/download/v0.5.13/fresh-editor-x86_64-pc-windows-msvc.zip",
+          "sha256": "51ed00ade7f6d2295c2413e7207df9dc803254b6a1993daf99c27be9c20bc7e2",
+          "entries": [
+            {
+              "file": "fresh.exe",
+              "mode": "0755"
+            }
+          ]
+        },
+        "windows-arm64": {
+          "archive": "zip",
+          "url": "https://github.com/sinelaw/fresh/releases/download/v0.5.13/fresh-editor-aarch64-pc-windows-msvc.zip",
+          "sha256": "3e39b0bc117af07ecf974bf55ec8c30840c8417f38ee958353cc556d7a918049",
+          "entries": [
+            {
+              "file": "fresh.exe",
               "mode": "0755"
             }
           ]
@@ -520,6 +713,28 @@
               "mode": "0755"
             }
           ]
+        },
+        "windows-amd64": {
+          "archive": "zip",
+          "url": "https://github.com/jesseduffield/lazygit/releases/download/v0.68.0/lazygit_0.68.0_windows_x86_64.zip",
+          "sha256": "b8268b59245b7c78267137000194ff23c9072c9d7797689b82f8c7f67e1687b8",
+          "entries": [
+            {
+              "file": "lazygit.exe",
+              "mode": "0755"
+            }
+          ]
+        },
+        "windows-arm64": {
+          "archive": "zip",
+          "url": "https://github.com/jesseduffield/lazygit/releases/download/v0.68.0/lazygit_0.68.0_windows_arm64.zip",
+          "sha256": "842765e15b6fd4ac6460a689db2569bb3d051bdd59ce31742c8ff54e816804b0",
+          "entries": [
+            {
+              "file": "lazygit.exe",
+              "mode": "0755"
+            }
+          ]
         }
       }
     },
@@ -566,6 +781,17 @@
           "entries": [
             {
               "file": "oxker",
+              "mode": "0755"
+            }
+          ]
+        },
+        "windows-amd64": {
+          "archive": "zip",
+          "url": "https://github.com/mrjackwills/oxker/releases/download/v0.14.0/oxker_windows_x86_64.zip",
+          "sha256": "8ba6e6bb13800a7628599bd1ba94849ef9015a37f36191f1ccfad04468f49bdf",
+          "entries": [
+            {
+              "file": "oxker.exe",
               "mode": "0755"
             }
           ]
@@ -624,6 +850,30 @@
           "entries": [
             {
               "file": "dua",
+              "mode": "0755"
+            }
+          ]
+        },
+        "windows-amd64": {
+          "archive": "zip",
+          "url": "https://github.com/Byron/dua-cli/releases/download/v3.2.0/dua-v3.2.0-x86_64-pc-windows-msvc.zip",
+          "sha256": "08db5438aafa1fff8cf73eaf67cfb89ce4a164d3b7d0e8357dccd57489bf65db",
+          "strip": 1,
+          "entries": [
+            {
+              "file": "dua.exe",
+              "mode": "0755"
+            }
+          ]
+        },
+        "windows-arm64": {
+          "archive": "zip",
+          "url": "https://github.com/Byron/dua-cli/releases/download/v3.2.0/dua-v3.2.0-aarch64-pc-windows-msvc.zip",
+          "sha256": "8885716b97f29f14438cff1c987731258b4031611acd2274ccc160fdad197df0",
+          "strip": 1,
+          "entries": [
+            {
+              "file": "dua.exe",
               "mode": "0755"
             }
           ]
@@ -716,6 +966,30 @@
           "entries": [
             {
               "file": "bat",
+              "mode": "0755"
+            }
+          ]
+        },
+        "windows-amd64": {
+          "archive": "zip",
+          "url": "https://github.com/sharkdp/bat/releases/download/v0.27.0/bat-v0.27.0-x86_64-pc-windows-msvc.zip",
+          "sha256": "3c0b0a9765bd4679de82a1f2772c522025eea5a1de5f7b97c6fa119c25721b1b",
+          "strip": 1,
+          "entries": [
+            {
+              "file": "bat.exe",
+              "mode": "0755"
+            }
+          ]
+        },
+        "windows-arm64": {
+          "archive": "zip",
+          "url": "https://github.com/sharkdp/bat/releases/download/v0.27.0/bat-v0.27.0-aarch64-pc-windows-msvc.zip",
+          "sha256": "6ff99417cb09e0a269eeba854d80972663a9a0aaed29673b47201c142e6774f9",
+          "strip": 1,
+          "entries": [
+            {
+              "file": "bat.exe",
               "mode": "0755"
             }
           ]

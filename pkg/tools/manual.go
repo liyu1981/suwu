@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -78,6 +79,19 @@ func manualLookupDirs() []string {
 	}
 	if home, err := os.UserHomeDir(); err == nil {
 		add(filepath.Join(home, ".asdf", "shims"))
+	}
+	// mise is the cross-platform asdf replacement (native Windows plan
+	// §3.10); its shims directory works the same way under PATH. The default
+	// data dir differs per platform.
+	if mise := strings.TrimSpace(os.Getenv("MISE_DATA_DIR")); mise != "" {
+		add(filepath.Join(mise, "shims"))
+	}
+	if runtime.GOOS == "windows" {
+		if local := strings.TrimSpace(os.Getenv("LOCALAPPDATA")); local != "" {
+			add(filepath.Join(local, "mise", "shims"))
+		}
+	} else if home, err := os.UserHomeDir(); err == nil {
+		add(filepath.Join(home, ".local", "share", "mise", "shims"))
 	}
 	return dirs
 }

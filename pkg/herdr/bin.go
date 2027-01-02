@@ -2,6 +2,7 @@ package herdr
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -88,7 +89,7 @@ func resolveUncached() (Binary, error) {
 					return bin, nil
 				}
 				if len(embeddedTarball()) > 0 {
-					if err := installFromTarball(embeddedTarball(), managed); err == nil {
+					if err := installRelease(embeddedTarball(), managed); err == nil {
 						return describe(managed)
 					}
 				}
@@ -107,7 +108,7 @@ func resolveUncached() (Binary, error) {
 
 	if managed != "" {
 		if data := embeddedTarball(); len(data) > 0 {
-			if err := installFromTarball(data, managed); err == nil {
+			if err := installRelease(data, managed); err == nil {
 				_ = os.WriteFile(filepath.Join(filepath.Dir(managed), VersionFile), []byte(PinnedVersion()+"\n"), 0o644)
 				return describe(managed)
 			}
@@ -134,7 +135,13 @@ func managedPath() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(dir, BinName), nil
+	// Windows executables carry .exe; CreateProcess would append it anyway,
+	// but the managed-copy check (os.Stat) needs the real name.
+	name := BinName
+	if runtime.GOOS == "windows" {
+		name += ".exe"
+	}
+	return filepath.Join(dir, name), nil
 }
 
 // describe runs --version and parses "hc 0.1.21".
@@ -155,46 +162,107 @@ func describe(path string) (Binary, error) {
 	return Binary{Path: abs, Version: version}, nil
 }
 
-// installFromTarball extracts BinName from a release archive into dest.
-func installFromTarball(data []byte, dest string) error {
+// archiveNames are the files extracted from a herdr-core release archive into
+// the managed dir. Windows releases are zips carrying herdr-core.exe plus
+// Microsoft's ConPTY beside it (conpty\conpty.dll and conpty\x64\
+// OpenConsole.exe — the same mechanism suwu's own ConPTY backend uses);
+// unix releases carry the bare binary (the macOS archive also holds a .app
+// bundle, whose inner binary is skipped by matching the plain name first).
+func archiveNames() []string {
+	if runtime.GOOS == "windows" {
+		return []string{BinName + ".exe", "conpty/conpty.dll", "conpty/x64/OpenConsole.exe"}
+	}
+	return []string{BinName}
+}
+
+// installRelease extracts a herdr-core release archive into dest's directory.
+// The archive is a tar.gz on linux/darwin and a zip on Windows, so the format
+// is detected from the magic bytes rather than a file name. Each declared file
+// is written atomically.
+func installRelease(data []byte, dest string) error {
 	dir := filepath.Dir(dest)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	body, err := readTarballEntry(data, BinName)
-	if err != nil {
-		return err
-	}
-	return writeExecutable(dest, body)
-}
-
-// readTarballEntry returns one regular file from a .tar.gz.
-func readTarballEntry(data []byte, name string) ([]byte, error) {
-	gz, err := gzip.NewReader(bytes.NewReader(data))
-	if err != nil {
-		return nil, fmt.Errorf("herdr: open archive: %w", err)
-	}
-	defer gz.Close()
-	tr := tar.NewReader(gz)
-	for {
-		hdr, err := tr.Next()
-		if errors.Is(err, io.EOF) {
+	names := archiveNames()
+	bodies := make(map[string][]byte, len(names))
+	match := func(member string, body []byte) {
+		for _, name := range names {
+			if _, ok := bodies[name]; ok {
+				continue
+			}
+			// Exact relative path wins; a base-name match accepts archives
+			// that nest the file (the macOS .app bundle does too).
+			if member != name && filepath.Base(member) != filepath.Base(name) {
+				continue
+			}
+			bodies[name] = body
 			break
 		}
-		if err != nil {
-			return nil, fmt.Errorf("herdr: read archive: %w", err)
-		}
-		if hdr.Typeflag != tar.TypeReg {
-			continue
-		}
-		// Releases contain `herdr-core` and, on macOS, a `Herdr Core.app`
-		// bundle; the plain executable is what we want.
-		if filepath.Base(hdr.Name) != name {
-			continue
-		}
-		return io.ReadAll(tr)
 	}
-	return nil, fmt.Errorf("herdr: %s not found in archive", name)
+	if len(data) > 1 && data[0] == 'P' && data[1] == 'K' {
+		zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+		if err != nil {
+			return fmt.Errorf("herdr: open archive: %w", err)
+		}
+		for _, f := range zr.File {
+			if f.FileInfo().IsDir() || !f.Mode().IsRegular() {
+				continue
+			}
+			rc, err := f.Open()
+			if err != nil {
+				return fmt.Errorf("herdr: %s: %w", f.Name, err)
+			}
+			body, err := io.ReadAll(rc)
+			rc.Close()
+			if err != nil {
+				return fmt.Errorf("herdr: read %s: %w", f.Name, err)
+			}
+			match(f.Name, body)
+		}
+	} else {
+		gz, err := gzip.NewReader(bytes.NewReader(data))
+		if err != nil {
+			return fmt.Errorf("herdr: open archive: %w", err)
+		}
+		tr := tar.NewReader(gz)
+		for {
+			hdr, err := tr.Next()
+			if errors.Is(err, io.EOF) {
+				break
+			}
+			if err != nil {
+				_ = gz.Close()
+				return fmt.Errorf("herdr: read archive: %w", err)
+			}
+			if hdr.Typeflag != tar.TypeReg {
+				continue
+			}
+			body, err := io.ReadAll(tr)
+			if err != nil {
+				_ = gz.Close()
+				return fmt.Errorf("herdr: read %s: %w", hdr.Name, err)
+			}
+			match(hdr.Name, body)
+		}
+		_ = gz.Close()
+	}
+	for _, name := range names {
+		body, ok := bodies[name]
+		if !ok {
+			return fmt.Errorf("herdr: %s not found in archive", name)
+		}
+		target := filepath.Join(dir, filepath.FromSlash(name))
+		if parent := filepath.Dir(target); parent != dir {
+			if err := os.MkdirAll(parent, 0o700); err != nil {
+				return err
+			}
+		}
+		if err := writeExecutable(target, body); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // writeExecutable writes atomically: a running binary keeps its inode, and a
@@ -296,7 +364,7 @@ func downloadPinned(ctx context.Context, dest string) error {
 	if hex.EncodeToString(sum[:]) != target.SHA256 {
 		return errors.New("herdr: download checksum mismatch")
 	}
-	if err := installFromTarball(data, dest); err != nil {
+	if err := installRelease(data, dest); err != nil {
 		return err
 	}
 	return os.WriteFile(filepath.Join(filepath.Dir(dest), VersionFile), []byte(lock.Version+"\n"), 0o644)

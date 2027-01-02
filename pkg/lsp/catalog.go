@@ -80,7 +80,7 @@ type Platform struct {
 
 var (
 	nameRe     = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
-	platformRe = regexp.MustCompile(`^(linux|darwin)-(amd64|arm64)$`)
+	platformRe = regexp.MustCompile(`^(linux|darwin|windows)-(amd64|arm64)$`)
 	shaRe      = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
@@ -138,7 +138,7 @@ func (s *Server) validate() error {
 	}
 	for key, p := range s.Platforms {
 		if !platformRe.MatchString(key) {
-			return fmt.Errorf("server %q: platform %q must be <linux|darwin>-<amd64|arm64>", s.Name, key)
+			return fmt.Errorf("server %q: platform %q must be <linux|darwin|windows>-<amd64|arm64>", s.Name, key)
 		}
 		if !strings.HasPrefix(p.URL, "https://") {
 			return fmt.Errorf("server %q (%s): url must be https", s.Name, key)

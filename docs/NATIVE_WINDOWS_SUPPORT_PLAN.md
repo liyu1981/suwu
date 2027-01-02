@@ -302,6 +302,27 @@ an old version just for parity (e.g. pig v0.9.5 → v0.9.6). Bootstrap channel
 on Windows: **winget** (native on Win11) or scoop/choco for things the
 catalog doesn't pin.
 
+**Implemented (P4, 2027-01-03):** `windows-amd64` entries added for every
+tool with an upstream build (rg, fzf, pig, fresh, lazygit, oxker, dua, bat,
+herdr-core), plus `windows-arm64` wherever upstream ships it (all except
+oxker/herdr-core — x86_64 only). **mise** added as a new tool on all six
+platforms with one pin (v2027.1.1; linux uses the musl tarballs, matching
+rg's musl convention). Every URL/sha256 verified against GitHub release
+digests (or the npm registry / herdr manifest) and every archive layout
+listed from the actual asset. Two implementation findings: (a) the catalog's
+exclusive-entry-ownership rule (`conpty/conpty.dll: also owned by herdr`)
+blocks shipping both the `herdr` CLI and `herdr-core` on Windows — both
+zips carry Microsoft's ConPTY sidecar and the managed bin dir is shared;
+decision: **herdr-core keeps the ConPTY entries** (it is what `suwu hc` /
+Baikal need), the `herdr` CLI gets **no Windows entry** (install it outside
+suwu's managed dir if wanted — the LookPath fallback finds it). (b) the
+`platformRe` validator in both catalogs only allowed `<linux|darwin>` —
+widened to include `windows`. The zls-x86 gotcha resolved itself: v0.17.1
+ships a dedicated `zls-x86_64-windows.zip` (the `zls-x86` asset is 32-bit).
+Pins kept at existing versions (additive only, no bumps). Golden test
+extended: every Windows-shipping tool has `windows-amd64`; x86_64-only
+tools must not claim `windows-arm64`; mise has all six platforms.
+
 ### 3.11 LSP catalog — all five servers have Windows builds (verified)
 
 `lsp/catalog.json` (5 servers) carries only `linux-*`/`darwin-*` keys, but
@@ -321,6 +342,15 @@ Same catalog machinery and pinning discipline as the tools catalog. Unlike
 already a pinned mechanism). Consequence for §7 Q2: **LSP arm64 coverage is
 complete** — the only arm64 gaps on Windows are herdr-core (§3.12) and
 oxker (§3.10).
+
+**Implemented (P4, 2027-01-03):** `windows-amd64` + `windows-arm64` entries
+added for all five servers at the pinned versions (tsrs via the npm
+`@tsrs/win32-{x64,arm64}` tarballs at 7.1.0 — not bumped to 7.1.2; the
+additions stay additive). zls uses the dedicated `zls-x86_64-windows.zip`
+(the `zls-x86` asset is 32-bit). The LSP installer needed one change: the
+`binPath` lookup falls back to `<bin>.exe` on Windows (the catalog's `bin`
+field stays extensionless; the Windows zips ship `rust-analyzer.exe` and
+friends, the npm packages `tsrs.exe`).
 
 ### 3.12 herdr-core → Baikal tile and `suwu hc`: available, x86_64 only
 
@@ -368,6 +398,22 @@ Suwu-side work to unblock (all mechanical):
 
 The WSL-delegation idea from an earlier revision is dropped (unnecessary —
 and contrary to the no-WSL scope decision).
+
+**Implemented (P4, 2027-01-03):** (1) catalog: `herdr-core` `windows-amd64`
+entry with the ConPTY sidecar entries (`herdr-core.exe`,
+`conpty/conpty.dll`, `conpty/x64/OpenConsole.exe`; the zip also carries
+LICENSE/THIRD-PARTY-NOTICES, which the entries deliberately skip) —
+`pkg/tools`' zip support made it data-only as predicted. (2) embed path:
+`fetch-herdr-core.sh` is zip-aware — it downloads and checksum-verifies the
+zip, then repackages it into the same `herdr-core.tar.gz` name (member
+layout preserved, `.exe` 0755 / rest 0644, mtimes zeroed); tested against
+the live release server for both the zip and tar.gz paths. `pkg/herdr/bin.go`:
+`installFromTarball`/`readTarballEntry` replaced by `installRelease`, which
+detects zip vs tar.gz by magic bytes (the download-fallback path gets the
+zip straight from the catalog URL), extracts the platform's declared file
+set (Windows adds the ConPTY sidecar), and writes atomically; `managedPath`
+uses `herdr-core.exe` on Windows. (3) `release.yml`: untouched — adding the
+`windows-amd64` matrix target is P5 and is now unblocked.
 
 ### 3.13 X display tile (`pkg/xdisplay`, `suwu use`) — impossible
 
@@ -849,7 +895,7 @@ the release authority.
 | 1 | ✅ **Done (2027-01-03).** `pkg/pty` platform-split backend: `backend_unix.go` keeps `creack/pty` (`StartWithSize` — `Setsid`/`Setctty` + parent-side slave close are load-bearing), `backend_windows.go` uses xpty's ConPTY, both behind a `ptm` interface; xpty promoted to a direct dep. pwsh-only resolver (`shell_unix.go`/`shell_windows.go`) with an actionable missing-pwsh error. `foreground_windows.go` stub. `RepaintSignal` token replaces the raw `syscall.SIGWINCH` call site. `forward_ports_windows.go` stub + `xdisplay.go` tagged `!windows` with a 410 Gone Windows handler. **Verified:** Linux build + full tests green; `GOOS=windows` build + vet green for `pkg/pty`/`pkg/session`/`pkg/server`; gofmt clean. Remaining full-module blockers (P2/P3): `cmd/Suwu` (service funcs — P2; `use.go` `syscall.Kill`), `pkg/xdisplay` package itself (tag out — P3). The `syscall.Exec` sites previously listed as blockers here are **not** blockers — Go 1.27 has Windows `syscall.Exec` (§3.4). Runtime verification on real hardware: §6.7 checklist. |
 | 2 | ✅ **Done (2027-01-03).** `service_windows.go` (Task Scheduler task backend + cross-platform hooks) + `daemon_windows.go` Go daemon manager (detached spawn `CREATE_NO_WINDOW\|DETACHED_PROCESS`, PID file, 5 MiB log rotation, `pkg/envfile`-based env resolution, `tail -f` twin for `logs`) + `daemon.go` split (`runEmbeddedDaemon` hook; the bash fallback stays on Unix). `use.go` tagged `!windows` + honest Windows stub; `pkg/xdisplay` made Windows-compilable via a `pidAlive` split (pulled into P2 — `cmd/Suwu` imports it). Onboarding §3.21 adaptations: backend-neutral prompts/preflight, pwsh prerequisite check, `/var/log` option hidden on Windows, honest step-4 skip message, `userServiceActive()` verify gate. `pkg/update`: platform PID helpers (`pid_unix.go`/`pid_windows.go`) + `suwudir.DataDir()` PID-file resolution. **Verified:** Linux build + full tests green; `GOOS=windows` build + vet (incl. tests) green for the **whole module**. Discovered but not fixed: linux onboard fresh-install gating bug — §3.21. |
 | 3 | ✅ **Done (2027-01-03).** CLI passthrough (§3.4): `syscall.Exec` turns out to be an always-`EWINDOWS` stub — `runTool` now skips `Exec` on Windows (straight to spawn-and-wait), and `suwu hc` gained a spawn-and-wait path (it was broken: failed `Exec` → error + exit 1). Port lister: real `GetExtendedTcpTable` via lazy DLL (OWNER_PID_LISTENER class, IPv4+IPv6; x/sys does not export the API); the `dwLocalPort` byte order is the one unverified part — §6.7 item 11. FS guards (§3.18): new `pkg/winname` (reserved device names + trailing dot/space, no-op on non-Windows) applied to both upload handlers + `pkg/install` (archive members + staged tree); symlink guards already existed; error surfacing already returned `err.Error()`. **Verified:** Linux tests green (new `winname` tests); `GOOS=windows` build + vet green. |
-| 4 | Catalogs: tools + LSP `windows-amd64` entries with pins; herdr-core `windows-x86_64` + zip-aware fetch/embed; mise entry (decided, §7 Q5) |
+| 4 | ✅ **Done (2027-01-03).** Catalogs: `windows-amd64` (+`windows-arm64` where upstream ships it) entries for 9 tools + all 5 LSP servers — URLs/sha256s verified against GitHub release digests, layouts listed from the actual assets; `platformRe` widened in both catalogs; golden test extended. **mise** added on all six platforms (one pin, v2027.1.1) + shims integration (`pkg/tools/manual.go` search dirs, `pkg/server/git.go` `miseShimDirs`). herdr-core: zip-aware `fetch-herdr-core.sh` (repackages zip→tar.gz; both paths tested against the live server) + `bin.go` `installRelease` (magic-byte format detection, ConPTY sidecar extraction, `.exe` managed name); LSP installer `.exe` fallback. `herdr` CLI excluded — ConPTY ownership collision with herdr-core (§3.10). **Verified:** Linux tests green; `GOOS=windows` amd64 build+vet and arm64 core-package build green. |
 | 5 | `install.ps1`, release matrix (`windows-amd64`), windows CI job, docs (install/get-started/SmartScreen/firewall/CA-import) |
 | 6 | Polish: VT-mirror mouse-mode detection, PS7 `suwu send`; OSC 7 CWD restore only if the degradation proves impossible (§7 Q4); winget/scoop deferred (§7 Q7) |
 

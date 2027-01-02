@@ -26,6 +26,40 @@ func TestBuiltinCatalog(t *testing.T) {
 			t.Errorf("rg has no %s asset", key)
 		}
 	}
+	// Native Windows (docs/NATIVE_WINDOWS_SUPPORT_PLAN.md §3.10): every
+	// catalog tool with a Windows build ships at least windows-amd64; the
+	// x86_64-only ones (oxker, herdr-core) must NOT claim windows-arm64.
+	for _, name := range []string{"rg", "fzf", "pig", "fresh", "lazygit", "oxker", "dua", "bat", "mise", "herdr-core"} {
+		tool, ok := c.Find(name)
+		if !ok {
+			t.Fatalf("catalog is missing %q", name)
+		}
+		if _, ok := tool.Platforms["windows-amd64"]; !ok {
+			t.Errorf("%s has no windows-amd64 asset", name)
+		}
+	}
+	for _, key := range []string{"windows-amd64", "windows-arm64"} {
+		if _, ok := rg.Platforms[key]; !ok {
+			t.Errorf("rg has no %s asset", key)
+		}
+	}
+	for _, name := range []string{"oxker", "herdr-core"} {
+		tool, _ := c.Find(name)
+		if _, ok := tool.Platforms["windows-arm64"]; ok {
+			t.Errorf("%s claims windows-arm64, but upstream ships x86_64 only", name)
+		}
+	}
+	// mise is the decided asdf replacement on Windows (§7 Q5) and is
+	// catalog-ready on every platform with one pin.
+	mise, ok := c.Find("mise")
+	if !ok {
+		t.Fatal("catalog is missing mise")
+	}
+	for _, key := range []string{"linux-amd64", "linux-arm64", "darwin-amd64", "darwin-arm64", "windows-amd64", "windows-arm64"} {
+		if _, ok := mise.Platforms[key]; !ok {
+			t.Errorf("mise has no %s asset", key)
+		}
+	}
 	// A tool with no asset for this machine must still parse — that is how the
 	// page says "not available here" instead of offering a broken download.
 	witr, ok := c.Find("witr")

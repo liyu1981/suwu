@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updatedAt": "2026-12-30",
+  "updatedAt": "2027-01-03",
   "servers": [
     {
       "name": "rust-analyzer",
@@ -39,6 +39,16 @@
           "archive": "gz",
           "url": "https://github.com/rust-lang/rust-analyzer/releases/download/2026-12-28/rust-analyzer-aarch64-apple-darwin.gz",
           "sha256": "556215a084e400e6deb987b8709af36ccc06813c48188e417806e617a211eb44"
+        },
+        "windows-amd64": {
+          "archive": "zip",
+          "url": "https://github.com/rust-lang/rust-analyzer/releases/download/2026-12-28/rust-analyzer-x86_64-pc-windows-msvc.zip",
+          "sha256": "905b2203b3160fa88dcac0e10e69d9eb08b5827596bdd15d907f8740769c2849"
+        },
+        "windows-arm64": {
+          "archive": "zip",
+          "url": "https://github.com/rust-lang/rust-analyzer/releases/download/2026-12-28/rust-analyzer-aarch64-pc-windows-msvc.zip",
+          "sha256": "0fc00ed1e48e3f566133541b0b4a2f98091d7a1b0f16668e2e575683f4e86d03"
         }
       }
     },
@@ -85,6 +95,16 @@
           "url": "https://github.com/astral-sh/ty/releases/download/1.5.0/ty-aarch64-apple-darwin.tar.gz",
           "sha256": "96d7d389ffea673a1e5e2c4123a47eb59ea5726af0ffa120f9f7e3925afc2d0b",
           "strip": 1
+        },
+        "windows-amd64": {
+          "archive": "zip",
+          "url": "https://github.com/astral-sh/ty/releases/download/1.5.0/ty-x86_64-pc-windows-msvc.zip",
+          "sha256": "6178f2e7631fff8021a6cdcb89a0720ea5139c73a90c765988e75d6fbba5da41"
+        },
+        "windows-arm64": {
+          "archive": "zip",
+          "url": "https://github.com/astral-sh/ty/releases/download/1.5.0/ty-aarch64-pc-windows-msvc.zip",
+          "sha256": "2a5545b2275ccaaff7e77967090c321ca4473c6005e1e7eb0f936e36aa7c86d0"
         }
       }
     },
@@ -135,6 +155,18 @@
           "url": "https://registry.npmjs.org/@tsrs/darwin-arm64/-/darwin-arm64-7.1.0.tgz",
           "sha256": "80dda3f8a499892e6336ca7ac7e3169c2c1c470dddff501c74f9c7eaf71dd8f3",
           "strip": 1
+        },
+        "windows-amd64": {
+          "archive": "tar.gz",
+          "url": "https://registry.npmjs.org/@tsrs/win32-x64/-/win32-x64-7.1.0.tgz",
+          "sha256": "20cd5c871b0a482fbd2f9e1aa71480dff74df8d734e57f0d656149ab872ad2ba",
+          "strip": 1
+        },
+        "windows-arm64": {
+          "archive": "tar.gz",
+          "url": "https://registry.npmjs.org/@tsrs/win32-arm64/-/win32-arm64-7.1.0.tgz",
+          "sha256": "13ff633ddc313ab67fa34b480a5fcaaaef363ac0f91918c8e912b5a667cd5882",
+          "strip": 1
         }
       }
     },
@@ -175,6 +207,18 @@
           "archive": "tar.gz",
           "url": "https://github.com/o0olele/rs-gopls/releases/download/v0.1.4/rs-gopls-aarch64-apple-darwin-v0.1.4.tar.gz",
           "sha256": "335d809b015509b4d7fbe044ac56fb9d715db6682716657a5189ccbff85df19b",
+          "strip": 1
+        },
+        "windows-amd64": {
+          "archive": "zip",
+          "url": "https://github.com/o0olele/rs-gopls/releases/download/v0.1.4/rs-gopls-x86_64-pc-windows-msvc-v0.1.4.zip",
+          "sha256": "6e7e61a3457652d3f39aadbb9cf9ac1727d6103432783f568c8b2447d4ea2d1e",
+          "strip": 1
+        },
+        "windows-arm64": {
+          "archive": "zip",
+          "url": "https://github.com/o0olele/rs-gopls/releases/download/v0.1.4/rs-gopls-aarch64-pc-windows-msvc-v0.1.4.zip",
+          "sha256": "2d48daa3b3358330c0d847d7c0fa022d257706c6e582d0bd6124a3a94e065254",
           "strip": 1
         }
       }
@@ -219,6 +263,16 @@
           "archive": "tar.xz",
           "url": "https://github.com/zigtools/zls/releases/download/0.17.1/zls-aarch64-macos.tar.xz",
           "sha256": "0ffc17bb6192f510f44d0b3a9422928fce3845cf9160f9a4030bf1ddcc8fb459"
+        },
+        "windows-amd64": {
+          "archive": "zip",
+          "url": "https://github.com/zigtools/zls/releases/download/0.17.1/zls-x86_64-windows.zip",
+          "sha256": "4944ca5a49d77f9728ed3e30eb052e91e102daab4f70c8a2399e12fabe86533f"
+        },
+        "windows-arm64": {
+          "archive": "zip",
+          "url": "https://github.com/zigtools/zls/releases/download/0.17.1/zls-aarch64-windows.zip",
+          "sha256": "771b36aafadad3ce756b7c58e622b8ecbb04700e39f8b9a86a7e65ee2be6d4f5"
         }
       }
     }

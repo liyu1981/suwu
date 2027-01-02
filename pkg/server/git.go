@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -159,6 +160,28 @@ func isGitRepo(path string) bool {
 // otherwise never see.
 var userToolDirs = []string{".suwu/bin", ".local/bin", "bin", ".cargo/bin", ".asdf/shims", ".bun/bin"}
 
+// miseShimDirs returns mise's shims directory, if it can be determined. mise
+// is the asdf replacement on Windows (docs/NATIVE_WINDOWS_SUPPORT_PLAN.md
+// §3.10); its shims directory works the same way under PATH, and a server
+// started with a minimal PATH would otherwise miss tools the user installed
+// through mise. The default data dir differs per platform, and on Windows it
+// is not under $HOME, so this cannot ride on userToolDirs.
+func miseShimDirs() []string {
+	if runtime.GOOS == "windows" {
+		if local := os.Getenv("LOCALAPPDATA"); local != "" {
+			return []string{filepath.Join(local, "mise", "shims")}
+		}
+		return nil
+	}
+	if data := strings.TrimSpace(os.Getenv("MISE_DATA_DIR")); data != "" {
+		return []string{filepath.Join(data, "shims")}
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		return []string{filepath.Join(home, ".local", "share", "mise", "shims")}
+	}
+	return nil
+}
+
 // systemToolDirs are fallback locations for user-installed tooling that is not
 // on the inherited PATH (Homebrew on Apple Silicon, Linuxbrew).
 var systemToolDirs = []string{"/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"}
@@ -199,6 +222,7 @@ func gitEnv() []string {
 			}
 		}
 	}
+	extra = append(extra, miseShimDirs()...)
 	extra = append(extra, systemToolDirs...)
 	entry := "PATH=" + prependPathDirs(extra, os.Getenv("PATH"))
 

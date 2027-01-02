@@ -192,6 +192,16 @@ func Install(ctx context.Context, srv *Server, p Platform, opt Options) (Result,
 	}
 	binPath := filepath.Join(stage, filepath.FromSlash(srv.Bin))
 	info, err := os.Lstat(binPath)
+	if err != nil && runtime.GOOS == "windows" {
+		// Windows executables carry .exe; the catalog's bin field stays
+		// extensionless because the same value names the binary on every
+		// platform (the Windows zips ship rust-analyzer.exe and friends,
+		// the npm packages ship tsrs.exe).
+		candidate := binPath + ".exe"
+		if info2, err2 := os.Lstat(candidate); err2 == nil {
+			binPath, info, err = candidate, info2, nil
+		}
+	}
 	if err != nil {
 		return res, fmt.Errorf("install %s: %s missing from the payload", srv.Name, srv.Bin)
 	}

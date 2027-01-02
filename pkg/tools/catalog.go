@@ -108,7 +108,7 @@ type Entry struct {
 
 var (
 	nameRe     = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
-	platformRe = regexp.MustCompile(`^(linux|darwin)-(amd64|arm64)$`)
+	platformRe = regexp.MustCompile(`^(linux|darwin|windows)-(amd64|arm64)$`)
 	shaRe      = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	modeRe     = regexp.MustCompile(`^0[0-7]{3}$`)
 )
@@ -236,7 +236,7 @@ func (t *Tool) validate() error {
 	}
 	for key, p := range t.Platforms {
 		if !platformRe.MatchString(key) {
-			return fmt.Errorf("tool %q: platform %q must be <linux|darwin>-<amd64|arm64>", t.Name, key)
+			return fmt.Errorf("tool %q: platform %q must be <linux|darwin|windows>-<amd64|arm64>", t.Name, key)
 		}
 		if err := p.validate(t.Name, key); err != nil {
 			return err

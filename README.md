@@ -120,6 +120,27 @@ it installs the app to `~/.local/bin/suwu` and the tools above to `~/.suwu/bin`,
 then becomes the normal app. From then on `suwu upgrade` keeps it current, and
 re-running `suwu-max` only seeds whatever is missing.
 
+**Windows** (preview — native app, PowerShell 7 only):
+
+```powershell
+irm https://raw.githubusercontent.com/liyu1981/suwu/refs/heads/master/install.ps1 | iex
+```
+
+Requires Windows 10 1809+ and [PowerShell 7](https://aka.ms/powershell)
+(`pwsh`) — suwu uses it for every terminal session; the installer checks for
+it up front and offers to install it via winget. The binary lands in
+`%USERPROFILE%\.local\bin\suwu.exe` (override with `SUWU_INSTALL_DIR`),
+which is added to your user PATH, and then the onboard wizard runs. Notes:
+
+- suwu is **unsigned**: if SmartScreen intervenes, choose **More info →
+  Run anyway** (or right-click → Properties → **Unblock**).
+- On first `suwu serve` beyond loopback, Windows asks once about firewall
+  access — allow **private** networks only. Nothing is ever added to the
+  firewall automatically.
+- HTTPS uses suwu's own local CA (`suwu gencerts`); if your browser warns,
+  import the CA certificate once via `certmgr.msc` → *Trusted Root
+  Certification Authorities* → *Certificates* → *Import*.
+
 To change one part of an existing setup without re-running the whole wizard,
 pass a section flag:
 

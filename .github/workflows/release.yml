@@ -21,6 +21,9 @@ jobs:
           - goos: linux
             goarch: arm64
             platform: linux-arm64
+          - goos: windows
+            goarch: amd64
+            platform: windows-amd64
 
     steps:
       - name: Checkout
@@ -72,7 +75,7 @@ jobs:
         run: |
           go build -tags hcbin \
             -ldflags "-s -w -X suwu/pkg/version.Version=${{ steps.version.outputs.version }}" \
-            -o suwu \
+            -o suwu${{ matrix.goos == 'windows' && '.exe' || '' }} \
             ./cmd/Suwu
 
       - name: Build suwu-max bundle
@@ -88,14 +91,24 @@ jobs:
         run: |
           mkdir -p dist
           ARCHIVE="dist/suwu-${{ steps.version.outputs.version }}-${{ matrix.platform }}"
-          if [ -f LICENSE ]; then
-            tar -cf "${ARCHIVE}.tar" suwu LICENSE
+          if [ "${{ matrix.goos }}" = "windows" ]; then
+            # Windows artifacts are zips (tar.exe opens them natively; both
+            # ecosystem precedents — PiG, herdr-core — ship zips on Windows).
+            FILES="suwu.exe"
+            if [ -f LICENSE ]; then FILES="$FILES LICENSE"; fi
+            zip -q "${ARCHIVE}.zip" $FILES
           else
-            tar -cf "${ARCHIVE}.tar" suwu
+            if [ -f LICENSE ]; then
+              tar -cf "${ARCHIVE}.tar" suwu LICENSE
+            else
+              tar -cf "${ARCHIVE}.tar" suwu
+            fi
+            gzip "${ARCHIVE}.tar"
           fi
-          gzip "${ARCHIVE}.tar"
 
       - name: Upload release asset
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/*.tar.gz
+          files: |
+            dist/*.tar.gz
+            dist/*.zip

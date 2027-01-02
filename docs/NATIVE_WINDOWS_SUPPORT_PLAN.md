@@ -466,6 +466,29 @@ for Windows** — not worth a separate packaging project (self-extracting
   a **preview** — the same staging this plan uses. Their terminal matrix
   confirms Windows Terminal: true color yes, hyperlinks yes, images no.
 
+**Implemented (P5, 2027-01-03):** `install.ps1` (repo root, beside
+`install.sh`) — PowerShell 5.1-compatible (it also runs when invoked from
+Windows PowerShell via `irm | iex`): checks `pwsh` first and offers
+`winget install Microsoft.PowerShell` (prompt only, never silent), detects
+arch from `$env:PROCESSOR_ARCHITECTURE`, fetches the latest release via the
+GitHub API (same shape as `install.sh`, incl. `GITHUB_TOKEN` support),
+extracts `suwu.exe` to `%USERPROFILE%\.local\bin` (`SUWU_INSTALL_DIR`
+override), adds it to the user PATH via
+`[Environment]::SetEnvironmentVariable(..., "User")`, prints the SmartScreen
+unblock hint, and runs `suwu onboard` when interactive. Release matrix:
+`windows-amd64` entry — cross-compiled from ubuntu-latest (`CGO_ENABLED=0`
+already in use; the herdr-core fetch step works for the Windows target as-is
+thanks to the P4 zip repack), packaged as
+`suwu-X.Y.Z-windows-amd64.zip` (`suwu.exe` + LICENSE), upload globs widened.
+CI: a `windows` job on `windows-latest` — frontend build (needed for the
+`pkg/assets/web` embed), `go build ./...`, `go vet ./...` (test compilation
+included), and a portable test subset (`winname`, `envfile`, `certs`,
+`auth`, `db`, `bindir`); the full suite has Unix-shaped tests, and Windows
+runtime behaviour is covered by the §6.7 hardware checklist. Docs: README
+Windows install section + website install line (pwsh 7 prerequisite,
+SmartScreen, firewall private-network prompt, local CA import via
+certmgr.msc). winget/scoop manifests stay deferred (§7 Q7).
+
 ### 3.16 Upgrade edge cases on Windows
 
 - Rename-based replace works (running exe can be renamed); `os.Chmod` is a
@@ -896,7 +919,7 @@ the release authority.
 | 2 | ✅ **Done (2027-01-03).** `service_windows.go` (Task Scheduler task backend + cross-platform hooks) + `daemon_windows.go` Go daemon manager (detached spawn `CREATE_NO_WINDOW\|DETACHED_PROCESS`, PID file, 5 MiB log rotation, `pkg/envfile`-based env resolution, `tail -f` twin for `logs`) + `daemon.go` split (`runEmbeddedDaemon` hook; the bash fallback stays on Unix). `use.go` tagged `!windows` + honest Windows stub; `pkg/xdisplay` made Windows-compilable via a `pidAlive` split (pulled into P2 — `cmd/Suwu` imports it). Onboarding §3.21 adaptations: backend-neutral prompts/preflight, pwsh prerequisite check, `/var/log` option hidden on Windows, honest step-4 skip message, `userServiceActive()` verify gate. `pkg/update`: platform PID helpers (`pid_unix.go`/`pid_windows.go`) + `suwudir.DataDir()` PID-file resolution. **Verified:** Linux build + full tests green; `GOOS=windows` build + vet (incl. tests) green for the **whole module**. Discovered but not fixed: linux onboard fresh-install gating bug — §3.21. |
 | 3 | ✅ **Done (2027-01-03).** CLI passthrough (§3.4): `syscall.Exec` turns out to be an always-`EWINDOWS` stub — `runTool` now skips `Exec` on Windows (straight to spawn-and-wait), and `suwu hc` gained a spawn-and-wait path (it was broken: failed `Exec` → error + exit 1). Port lister: real `GetExtendedTcpTable` via lazy DLL (OWNER_PID_LISTENER class, IPv4+IPv6; x/sys does not export the API); the `dwLocalPort` byte order is the one unverified part — §6.7 item 11. FS guards (§3.18): new `pkg/winname` (reserved device names + trailing dot/space, no-op on non-Windows) applied to both upload handlers + `pkg/install` (archive members + staged tree); symlink guards already existed; error surfacing already returned `err.Error()`. **Verified:** Linux tests green (new `winname` tests); `GOOS=windows` build + vet green. |
 | 4 | ✅ **Done (2027-01-03).** Catalogs: `windows-amd64` (+`windows-arm64` where upstream ships it) entries for 9 tools + all 5 LSP servers — URLs/sha256s verified against GitHub release digests, layouts listed from the actual assets; `platformRe` widened in both catalogs; golden test extended. **mise** added on all six platforms (one pin, v2027.1.1) + shims integration (`pkg/tools/manual.go` search dirs, `pkg/server/git.go` `miseShimDirs`). herdr-core: zip-aware `fetch-herdr-core.sh` (repackages zip→tar.gz; both paths tested against the live server) + `bin.go` `installRelease` (magic-byte format detection, ConPTY sidecar extraction, `.exe` managed name); LSP installer `.exe` fallback. `herdr` CLI excluded — ConPTY ownership collision with herdr-core (§3.10). **Verified:** Linux tests green; `GOOS=windows` amd64 build+vet and arm64 core-package build green. |
-| 5 | `install.ps1`, release matrix (`windows-amd64`), windows CI job, docs (install/get-started/SmartScreen/firewall/CA-import) |
+| 5 | ✅ **Done (2027-01-03).** `install.ps1` (pwsh prerequisite + winget offer, GitHub latest release, `%USERPROFILE%\.local\bin`, user PATH, SmartScreen hint, onboard handoff); release matrix `windows-amd64` (zip packaging, cross-compile from ubuntu); `windows` CI job (build + vet + portable test subset); README + website install docs (pwsh prerequisite, SmartScreen, firewall, CA import). winget/scoop manifests deferred (§7 Q7). |
 | 6 | Polish: VT-mirror mouse-mode detection, PS7 `suwu send`; OSC 7 CWD restore only if the degradation proves impossible (§7 Q4); winget/scoop deferred (§7 Q7) |
 
 Phases 1–3 are "it runs and stays running"; 4–5 are "it's usable and

@@ -45,3 +45,45 @@ jobs:
 
       - name: Build
         run: go build ./cmd/Suwu
+
+  windows:
+    name: Windows (build + vet)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 11
+
+      - name: Install JS dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Build frontend
+        working-directory: frontend
+        run: pnpm build
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build
+        run: go build ./...
+
+      - name: Vet
+        run: go vet ./...
+
+      # Portable subset only — the full suite has Unix-shaped tests (paths,
+      # shells, symlinks). Windows runtime behaviour is verified on hardware
+      # via docs/NATIVE_WINDOWS_SUPPORT_PLAN.md §6.7.
+      - name: Test (portable packages)
+        run: go test ./pkg/winname/... ./pkg/envfile/... ./pkg/certs/... ./pkg/auth/... ./pkg/db/... ./pkg/bindir/...

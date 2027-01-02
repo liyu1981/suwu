@@ -17,7 +17,6 @@ import (
 	"log/slog"
 	"strconv"
 	"sync"
-	"syscall"
 	"time"
 
 	"suwu/pkg/pty"
@@ -271,12 +270,14 @@ func (c *Client) Resize(cols, rows uint16) {
 	m.resizeLocked(c.s, cols, rows)
 }
 
-// Refresh asks the foreground app in this session's PTY to repaint by
-// signalling its process group with SIGWINCH. Unlike Resize it leaves the grid
-// untouched, so there is no reflow and nothing to undo. Full-screen TUIs
-// redraw on SIGWINCH; a shell at a prompt repaints its line. Used after a
-// client-side terminal reset (term.reset) wipes the browser screen, which the
-// server-side app would otherwise never notice.
+// Refresh asks the foreground app in this session's PTY to repaint at its
+// current size, leaving the grid untouched so there is no reflow and nothing
+// to undo. On Unix it signals the foreground process group with SIGWINCH;
+// full-screen TUIs redraw on it and a shell at a prompt repaints its line.
+// On Windows there are no process groups and no SIGWINCH, so this is a
+// no-op (docs/NATIVE_WINDOWS_SUPPORT_PLAN.md §3.2). Used after a client-side
+// terminal reset (term.reset) wipes the browser screen, which the server-side
+// app would otherwise never notice.
 func (c *Client) Refresh() {
 	m := c.m
 	m.mu.Lock()
@@ -284,7 +285,7 @@ func (c *Client) Refresh() {
 	if c.s.closed || c.s.client != c || !c.active || !c.ready {
 		return
 	}
-	if err := c.s.pty.SignalForeground(syscall.SIGWINCH); err != nil {
+	if err := c.s.pty.SignalForeground(pty.RepaintSignal); err != nil {
 		slog.Debug("session refresh signal failed", "key", c.s.key, "error", err)
 	}
 }

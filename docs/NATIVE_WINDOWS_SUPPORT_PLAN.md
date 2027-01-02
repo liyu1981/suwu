@@ -80,19 +80,35 @@ distro trees (§4.4) is the only overlap.
   killing the process; `Wait()` must use `xpty.WaitProcess` (the Go runtime
   bug golang/go#62710 makes `cmd.Wait()` hang/misbehave with ConPTY).
 
+**Implemented (P1, 2027-01-03).** The backend is split per platform rather
+than unified on xpty: xpty's `UnixPty` is *not* a drop-in for
+`creack/pty.StartWithSize` — it does not set `Setsid`/`Setctty` (job control
+and foreground process-group detection depend on them) and it keeps the
+slave fd open in the parent, so the master read never sees EOF when the
+shell exits. Therefore `backend_unix.go` keeps `creack/pty` (unchanged
+behaviour) and `backend_windows.go` uses xpty's ConPTY, both behind a small
+`ptm` interface. `Wait()` routes through `xpty.WaitProcess` on every
+platform; note that `os.Process.Wait` reports a non-zero exit with a **nil**
+error on Windows, so the exit code is read from `ProcessState`, not from the
+error type. Verified: Linux build + tests green; `GOOS=windows` build + vet
+green for `pkg/pty`/`pkg/session`/`pkg/server`; gofmt clean.
+
 ### 3.2 Session state — CWD and foreground detection
 
 `pkg/pty/foreground_linux.go` reads `/proc/<pid>/cwd` and `tpgid`;
 `foreground_darwin.go` is already an empty stub that degrades gracefully.
 Windows has neither `/proc` nor process groups:
 
-- **Build failure:** `foregroundPgid` is undefined on Windows (`session.go`
-  uses it in `SignalForeground`); `syscall.Kill(-pgid, sig)` doesn't exist.
-- **SIGWINCH repaint hack** (`pkg/session/session.go:287` sends SIGWINCH to
-  the foreground group to force a TUI repaint after a client reset): no
-  equivalent. Options: skip on Windows (browser-side reset already rebuilds
-  from the server's VT mirror), or resize the ConPTY (resize events wake
-  console apps).
+- **Build failure — fixed (P1):** `SignalForeground` moved out of the shared
+  `session.go` into `signal_unix.go`/`signal_windows.go`; the Windows variant
+  is a documented no-op (the unstarted-session check is kept so tests behave
+  identically). The call site (`pkg/session` `Refresh`) now passes the
+  platform-neutral `pty.RepaintSignal` token instead of naming
+  `syscall.SIGWINCH` (undefined on Windows).
+- **SIGWINCH repaint hack** — resolved as "skip on Windows": the browser-side
+  reset already rebuilds from the server's VT mirror, so the no-op is
+  acceptable for v1. (The ConPTY same-size resize wake-up remains a P6
+  option if repaint gaps surface on real hardware.)
 - **CWD restore on refresh** degrades to the darwin behavior (empty) unless
   shell integration is added: PowerShell can emit **OSC 7** (`file:///C:/...`)
   from its prompt; a small OSC 7 parser in the session layer (or libghostty-vt
@@ -100,7 +116,8 @@ Windows has neither `/proc` nor process groups:
   phase, not a v1 requirement.
 - **Mouse-report heuristic** (`StripMouseReports` gated on foreground state)
   applies unconditionally when state is unknown — same as today on darwin.
-  Acceptable.
+  `foreground_windows.go` (P1) returns `"", ""`, so stripping is on for every
+  Windows session. Acceptable.
 
 ### 3.3 Shell detection and choice
 
@@ -125,26 +142,46 @@ suwu spawns the shell itself (`exec.Command(shell)`, no `-NoProfile`), so it
 controls the launch environment and whether the user's `$PROFILE` loads.
 Set `TERM`-family env vars only where meaningful (§3.19).
 
-### 3.4 `syscall.Exec` — three call sites
+### 3.4 `syscall.Exec` — three call sites (re-verified 2027-01-03: compiles)
 
-`syscall.Exec` does not exist on Windows (compile error, not runtime error):
+Correction to the original assessment: `syscall.Exec` **exists** in Go's
+Windows `syscall` package with the repo's toolchain (Go 1.27 —
+`GOOS=windows go doc syscall.Exec` resolves). All three call sites compile
+unchanged; the original "does not exist on Windows (compile error)" claim
+was wrong:
 
-- `cmd/Suwu/tools.go:563` (`runTool` — `suwu exec`): already has a
-  spawn-and-wait fallback for when `Exec` fails, but the file doesn't compile.
-- `cmd/Suwu/hc.go:26` (`suwu hc`): same pattern needed.
-- `pkg/maxbundle/cli.go:153` (suwu-max bootstrap): moot unless suwu-max gains
-  Windows (§3.14).
+- `cmd/Suwu/tools.go:563` (`runTool` — `suwu exec`): compiles; keeps its
+  spawn-and-wait fallback for when `Exec` fails at runtime.
+- `cmd/Suwu/hc.go:26` (`suwu hc`): compiles.
+- `pkg/maxbundle/cli.go:153` (suwu-max bootstrap): compiles; moot anyway —
+  suwu-max is out of Windows scope (§3.14).
 
-Fix: build-tag or `runtime.GOOS`-branch to spawn-the-child-with-inherited-stdio
-and exit with its code.
+The verified Windows `syscall` symbol matrix (Go 1.27, `go doc`):
+
+| Symbol | Windows | Consequence |
+|---|---|---|
+| `Exec` | ✅ exists | exec call sites compile (runtime check in P3) |
+| `SIGINT`/`SIGTERM`/`SIGKILL` | ✅ exist | `signal.Notify` compiles (§3.5) |
+| `Kill` | ❌ missing | `cmd/Suwu/use.go:148`, `pkg/xdisplay/xvfb.go:209` — P2/P3 |
+| `SIGWINCH` | ❌ missing | fixed in P1 via the `pty.RepaintSignal` token (§3.2) |
+
+Remaining work is runtime, not compile: verify on Win11 that Go's Windows
+`syscall.Exec` genuinely replaces the process with inherited stdio. If it
+misbehaves, fall back to spawn-and-wait + exit-code passthrough (the pattern
+`tools.go` already has).
 
 ### 3.5 Signals and graceful shutdown
 
 - `cmd/Suwu/main.go:856`: `signal.NotifyContext(..., os.Interrupt,
-  syscall.SIGTERM)` — `SIGTERM` doesn't exist on Windows; `os.Interrupt`
-  works (Ctrl+C / close). Windows console control events (CTRL_SHUTDOWN_EVENT
-  at logoff) need `windows.SetConsoleCtrlHandler` for clean shutdown when run
-  as a task/service.
+  syscall.SIGTERM)` — **compiles and works** (re-verified 2027-01-03): the
+  Go 1.27 Windows runtime already installs a console control handler
+  (`runtime/os_windows.go` `ctrlHandler`) that maps `CTRL_C_EVENT`/
+  `CTRL_BREAK_EVENT` → SIGINT and `CTRL_CLOSE_EVENT`/`CTRL_LOGOFF_EVENT`/
+  `CTRL_SHUTDOWN_EVENT` → SIGTERM, parking the process to give handlers a
+  cleanup window. The original "SIGTERM doesn't exist; needs
+  SetConsoleCtrlHandler" claim was wrong. What remains for P2/P3: the task
+  scheduler stop path — `schtasks /End` terminates without a console event,
+  so the Go daemon manager must rely on the PID file (§3.6/§6.2).
 - `cmd/Suwu/use.go`: `syscall.Kill(pid, 0)` liveness probe + signal notify —
   same treatment (xdisplay is out anyway, §3.13).
 
@@ -468,7 +505,7 @@ replace), release asset lookup (`FindAsset`).
 | 2 | Session state | `foreground_windows.go` stub (darwin parity); optional OSC 7 CWD restore phase (§3.2) |
 | 3 | Service/daemon | `service_windows.go`: detached `serve` + PID file; `schtasks` onlogon task; log tail; `service-install` rename stays (§3.6) |
 | 4 | Upgrade/stop | OS-aware `stopDaemonByPIDFile`, tolerate `.bak` sharing violation (§3.7, §3.16) |
-| 5 | CLI exec passthrough | `syscall.Exec` → spawn-and-wait in `tools.go`, `hc.go` (§3.4) |
+| 5 | CLI exec passthrough | `syscall.Exec` compiles on Windows (Go 1.27, §3.4); runtime check in P3 |
 | 6 | Shutdown signals | `os.Interrupt` + console ctrl handler; drop SIGTERM on Windows (§3.5) |
 | 7 | Tools catalog | `windows-amd64` entries with pins for rg/fzf/lazygit/bat/dua/fresh/oxker/herdr-core/pig (zip — `pkg/tools` already supports `ArchiveZip`); `windows-arm64` where upstream ships it (pig, fresh verified; rest per §7 Q2). Pins may bump to newest upstream (§3.10). dtui excluded — no Windows build (§3.10) |
 | 8 | LSP catalog | `windows-amd64` + `windows-arm64` entries for all five servers — every one has a Windows build at the pinned version, both arches (§3.11); plus Windows toolchain detection paths (§3.8) |
@@ -638,7 +675,7 @@ client code itself is platform-neutral (`filepath`, `--sock`).
 | `suwu exec <tool>` | Keep | Runs the managed copy from `<dataDir>\bin` — pure path logic |
 | `suwu ext-run` | Keep | QuickJS WASM |
 | `suwu gq <script.js>` | Keep | QuickJS + git on PATH (§3.8) |
-| `suwu hc` | **Adapt** | amd64-only (§3.12); `syscall.Exec` needs a platform-aware launch; embedded herdr-core zip |
+| `suwu hc` | **Adapt** | amd64-only (§3.12); `syscall.Exec` compiles (Go 1.27) — runtime check in P3; embedded herdr-core zip |
 | `suwu agent` | **Adapt** | Agent detection needs Windows config-dir locations; skill installation is file ops |
 | `suwu background` | Keep | Server-side |
 | `suwu auth` | Keep | Pure |
@@ -720,15 +757,45 @@ the release authority.
 
 | Phase | Deliverable |
 |---|---|
-| 1 | `pkg/pty` Windows backend (xpty, promote from transitive to direct dep) + pwsh-only resolver with actionable missing-pwsh error; `foreground_windows.go`; `GOOS=windows` green for the pty/session/server layer. **Full-module green is out of P1 scope**: masked compile errors remain in `cmd/Suwu` (service funcs, `syscall.Exec` ×2, `use.go` `syscall.Kill`), `pkg/server` (`readListeningPorts` — needs a stub or `forward_ports_windows.go`), `pkg/maxbundle` (`syscall.Exec`), `pkg/xdisplay` (tag out) — they land with P2/P3 (§3.21, §3.4, §3.7). Runtime verification needs a real Windows machine (maintainer tests on Win11). |
+| 1 | ✅ **Done (2027-01-03).** `pkg/pty` platform-split backend: `backend_unix.go` keeps `creack/pty` (`StartWithSize` — `Setsid`/`Setctty` + parent-side slave close are load-bearing), `backend_windows.go` uses xpty's ConPTY, both behind a `ptm` interface; xpty promoted to a direct dep. pwsh-only resolver (`shell_unix.go`/`shell_windows.go`) with an actionable missing-pwsh error. `foreground_windows.go` stub. `RepaintSignal` token replaces the raw `syscall.SIGWINCH` call site. `forward_ports_windows.go` stub + `xdisplay.go` tagged `!windows` with a 410 Gone Windows handler. **Verified:** Linux build + full tests green; `GOOS=windows` build + vet green for `pkg/pty`/`pkg/session`/`pkg/server`; gofmt clean. Remaining full-module blockers (P2/P3): `cmd/Suwu` (service funcs — P2; `use.go` `syscall.Kill`), `pkg/xdisplay` package itself (tag out — P3). The `syscall.Exec` sites previously listed as blockers here are **not** blockers — Go 1.27 has Windows `syscall.Exec` (§3.4). Runtime verification on real hardware: §6.7 checklist. |
 | 2 | `service_windows.go` + Go daemon manager + `service-install`; upgrade/stop OS-aware fixes |
-| 3 | CLI passthrough (`syscall.Exec` sites), shutdown signals, port lister, FS guards |
+| 3 | CLI passthrough runtime check (§3.4), daemon stop path (§3.7), port lister, FS guards |
 | 4 | Catalogs: tools + LSP `windows-amd64` entries with pins; herdr-core `windows-x86_64` + zip-aware fetch/embed; mise entry (decided, §7 Q5) |
 | 5 | `install.ps1`, release matrix (`windows-amd64`), windows CI job, docs (install/get-started/SmartScreen/firewall/CA-import) |
 | 6 | Polish: VT-mirror mouse-mode detection, PS7 `suwu send`; OSC 7 CWD restore only if the degradation proves impossible (§7 Q4); winget/scoop deferred (§7 Q7) |
 
 Phases 1–3 are "it runs and stays running"; 4–5 are "it's usable and
 installable"; 6 is the differentiating polish.
+
+### 6.7 P1 runtime checklist (Win11 — needs real hardware)
+
+Compile-level P1 is verified; these items need a real Windows machine
+(maintainer tests on Win11, §7 Q1). They run once `cmd/Suwu` builds for
+Windows — P2 lands `service_windows.go`, and `use.go`'s `syscall.Kill`
+needs a `runtime.GOOS` branch or tag; until then a throwaway stub of the
+three service functions is enough for a smoke test.
+
+1. **Session start:** `suwu serve` → browser terminal spawns pwsh; prompt
+   renders; `echo hi` works; colors intact (ConPTY VT stream).
+2. **Resize:** drag the browser window → PTY resizes; a full-screen TUI
+   (vim/less) redraws correctly.
+3. **Exit code:** `exit 3` in the terminal → session closes; server-side
+   exit code is 3 (the `ProcessState.ExitCode` path — Windows `Process.Wait`
+   reports non-zero exits with a nil error).
+4. **Ctrl+C:** Ctrl+C at the pwsh prompt interrupts a running command
+   (CTRL_C_EVENT → SIGINT delivery).
+5. **Missing pwsh:** temporarily rename pwsh off PATH → new terminal tabs
+   show the actionable install error, not a crash or a fallback shell.
+6. **No orphans:** kill the server with sessions open → no orphaned
+   conhost/pwsh processes (Task Manager).
+7. **Mouse degradation:** a mouse-enabled TUI receives no garbage; mouse
+   reports are stripped (§3.2) — same behaviour as macOS today.
+8. **CWD degradation:** the terminal tile shows no cwd/foreground (§3.2) —
+   expected, darwin parity.
+9. **X display tile:** `/ws/xdisplay` answers 410 Gone; the tile hides or
+   shows the honest message (§3.13).
+10. **`suwu code file:line`** from pwsh opens the right file/range
+    (drive-letter parsing verified statically, §4.6).
 
 ---
 

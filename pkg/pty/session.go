@@ -2,29 +2,45 @@
 package pty
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
 	"os/user"
 	"path/filepath"
-	"syscall"
 
-	"github.com/creack/pty"
+	"github.com/charmbracelet/x/xpty"
 )
+
+// ptm is the master side of the session's pseudo-terminal. The concrete
+// backend is platform-specific (backend_unix.go / backend_windows.go):
+// creack/pty's master on Unix, an xpty ConPTY on Windows.
+type ptm interface {
+	Read(p []byte) (int, error)
+	Write(p []byte) (int, error)
+	Resize(cols, rows uint16) error
+	Close() error
+}
 
 // Session is a single shell PTY session.
 type Session struct {
-	cmd  *exec.Cmd
-	ptmx *os.File
+	cmd *exec.Cmd
+	ptm ptm
 }
 
 // StartWithCWD launches the user's shell in a new PTY with the given size
 // and an optional initial working directory. If cwd is empty, the home
 // directory is used.
+//
+// The shell is resolved per platform (resolveShell): $SHELL on Unix,
+// PowerShell 7 (pwsh) on Windows — the only supported Windows shell, with
+// no powershell.exe/cmd.exe fallback and no WSL shells (decision 2027-01-02,
+// docs/NATIVE_WINDOWS_SUPPORT_PLAN.md §3.3). A missing pwsh is an
+// actionable error, not a silent degradation.
 func StartWithCWD(cols, rows uint16, cwd string) (*Session, error) {
-	shell := os.Getenv("SHELL")
-	if shell == "" {
-		shell = "/bin/bash"
+	shell, err := resolveShell()
+	if err != nil {
+		return nil, err
 	}
 
 	dir := cwd
@@ -44,57 +60,33 @@ func StartWithCWD(cols, rows uint16, cwd string) (*Session, error) {
 		"COLORFGBG=15;0",
 	)
 
-	ptmx, err := pty.StartWithSize(cmd, &pty.Winsize{
-		Cols: cols,
-		Rows: rows,
-	})
+	p, err := startPtm(cmd, cols, rows)
 	if err != nil {
 		return nil, err
 	}
 
-	return &Session{cmd: cmd, ptmx: ptmx}, nil
+	return &Session{cmd: cmd, ptm: p}, nil
 }
 
 // Read implements io.Reader over the PTY master.
 func (s *Session) Read(p []byte) (int, error) {
-	return s.ptmx.Read(p)
+	return s.ptm.Read(p)
 }
 
 // Write implements io.Writer over the PTY master.
 func (s *Session) Write(p []byte) (int, error) {
-	return s.ptmx.Write(p)
+	return s.ptm.Write(p)
 }
 
 // Resize updates the PTY window size.
 func (s *Session) Resize(cols, rows uint16) error {
-	return pty.Setsize(s.ptmx, &pty.Winsize{Cols: cols, Rows: rows})
-}
-
-// SignalForeground sends sig to the foreground process group of the shell's
-// controlling terminal. Sending SIGWINCH this way asks whatever app currently
-// owns the screen (a full-screen TUI, or the shell's readline) to repaint at
-// its current size — without changing the PTY grid. This is what lets the
-// browser rebuild its screen after a client-side terminal reset, where the
-// server-side app otherwise has no reason to redraw.
-func (s *Session) SignalForeground(sig syscall.Signal) error {
-	if s.cmd == nil || s.cmd.Process == nil {
-		return errors.New("pty: session not started")
-	}
-	pid := s.cmd.Process.Pid
-	pgid := foregroundPgid(pid)
-	if pgid == 0 {
-		// Fall back to the shell's own process group; the shell is a session
-		// leader here, so its pgid equals its pid.
-		pgid = pid
-	}
-	// Negative pid targets the whole process group.
-	return syscall.Kill(-pgid, sig)
+	return s.ptm.Resize(cols, rows)
 }
 
 // Kill terminates the session and its shell.
 func (s *Session) Kill() error {
-	if s.ptmx != nil {
-		_ = s.ptmx.Close()
+	if s.ptm != nil {
+		_ = s.ptm.Close()
 	}
 	if s.cmd != nil && s.cmd.Process != nil {
 		_ = s.cmd.Process.Kill()
@@ -108,15 +100,24 @@ func (s *Session) Wait() int {
 	if s.cmd == nil || s.cmd.Process == nil {
 		return -1
 	}
-	err := s.cmd.Wait()
-	if err == nil {
-		return 0
+	// xpty.WaitProcess works around golang/go#62710: cmd.Wait is broken
+	// against ConPTY processes, so on Windows it waits on the process handle
+	// directly (and falls back to cmd.Wait elsewhere). Note that
+	// os.Process.Wait reports a non-zero exit with a *nil* error on Windows,
+	// so the exit code must come from the process state, not from the error
+	// type alone.
+	err := xpty.WaitProcess(context.Background(), s.cmd)
+	if err != nil {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
+			return exitErr.ExitCode()
+		}
+		return -1
 	}
-	var exitErr *exec.ExitError
-	if errors.As(err, &exitErr) {
-		return exitErr.ExitCode()
+	if s.cmd.ProcessState != nil {
+		return s.cmd.ProcessState.ExitCode()
 	}
-	return -1
+	return 0
 }
 
 // Pid returns the shell process ID, or -1 if unavailable.
@@ -139,14 +140,6 @@ func homeDir() (string, error) {
 		return "", errors.New("could not determine home directory")
 	}
 	return filepath.Clean(u.HomeDir), nil
-}
-
-// ShellPath returns the shell used for sessions.
-func ShellPath() string {
-	if shell := os.Getenv("SHELL"); shell != "" {
-		return shell
-	}
-	return "/bin/bash"
 }
 
 // Home returns the user's home directory.

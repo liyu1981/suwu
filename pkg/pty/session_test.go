@@ -6,14 +6,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 )
 
 func TestSignalForegroundUnstarted(t *testing.T) {
 	var s Session
-	if err := s.SignalForeground(syscall.SIGWINCH); err == nil {
+	if err := s.SignalForeground(RepaintSignal); err == nil {
 		t.Fatal("expected error signalling an unstarted session")
 	}
 }
@@ -26,8 +25,9 @@ func TestSignalForegroundStarted(t *testing.T) {
 	defer s.Kill()
 
 	// A live shell (itself the foreground process group when idle) must accept
-	// the signal without error.
-	if err := s.SignalForeground(syscall.SIGWINCH); err != nil {
+	// the signal without error. On Windows SignalForeground is a documented
+	// no-op (§3.2 of the native Windows plan), which also passes.
+	if err := s.SignalForeground(RepaintSignal); err != nil {
 		t.Fatalf("SignalForeground on a live shell: %v", err)
 	}
 }

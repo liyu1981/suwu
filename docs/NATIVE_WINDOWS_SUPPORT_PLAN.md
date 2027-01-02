@@ -680,7 +680,10 @@ unreliable, the fallback (loopback TCP or named pipe) is contained inside
 `Kill`, `Wait`, `Pid`); add `session_windows.go` on `xpty.NewPty` +
 `xpty.WaitProcess`; `foreground_windows.go` stub mirroring darwin.
 `pkg/session` keeps its current shape; the SIGWINCH call site gets a
-`SignalForeground` no-op on Windows.
+`SignalForeground` no-op on Windows — note the call site passes
+`syscall.SIGWINCH`, which is **undefined on Windows** (verified via
+`go doc`), so the constant itself needs a platform-neutral token (a
+`sigWinch` var per GOOS) or a no-arg repaint method.
 
 ### 6.2 Service
 
@@ -717,7 +720,7 @@ the release authority.
 
 | Phase | Deliverable |
 |---|---|
-| 1 | `pkg/pty` Windows backend (xpty) + pwsh-only resolver with actionable missing-pwsh error; `foreground_windows.go`; build green on `GOOS=windows` |
+| 1 | `pkg/pty` Windows backend (xpty, promote from transitive to direct dep) + pwsh-only resolver with actionable missing-pwsh error; `foreground_windows.go`; `GOOS=windows` green for the pty/session/server layer. **Full-module green is out of P1 scope**: masked compile errors remain in `cmd/Suwu` (service funcs, `syscall.Exec` ×2, `use.go` `syscall.Kill`), `pkg/server` (`readListeningPorts` — needs a stub or `forward_ports_windows.go`), `pkg/maxbundle` (`syscall.Exec`), `pkg/xdisplay` (tag out) — they land with P2/P3 (§3.21, §3.4, §3.7). Runtime verification needs a real Windows machine (maintainer tests on Win11). |
 | 2 | `service_windows.go` + Go daemon manager + `service-install`; upgrade/stop OS-aware fixes |
 | 3 | CLI passthrough (`syscall.Exec` sites), shutdown signals, port lister, FS guards |
 | 4 | Catalogs: tools + LSP `windows-amd64` entries with pins; herdr-core `windows-x86_64` + zip-aware fetch/embed; mise entry (decided, §7 Q5) |

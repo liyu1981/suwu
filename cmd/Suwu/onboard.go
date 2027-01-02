@@ -9,7 +9,9 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -249,7 +251,7 @@ Sections:
   --server     Deployment profile, bind host, ports, session timeout
   --password   Connection password (keep, generate or set a new one)
   --tls        TLS certificate setup
-  --runtime    Data directory and systemd service
+  --runtime    Data directory and background service
   --tools      Development tools: catalog tools and manual setup steps
 `)
 }
@@ -262,7 +264,7 @@ func parseOnboardSections(args []string) ([]onboardSection, error) {
 	server := fs.Bool("server", false, "deployment profile, bind host, ports and session timeout")
 	password := fs.Bool("password", false, "connection password (keep, generate or set)")
 	tls := fs.Bool("tls", false, "TLS certificate setup")
-	runtime := fs.Bool("runtime", false, "data directory and systemd service")
+	runtime := fs.Bool("runtime", false, "data directory and background service")
 	tools := fs.Bool("tools", false, "development tools and manual setup steps")
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -325,7 +327,7 @@ func loadOnboardPlan() (onboardPlan, error) {
 		existingAuth:    values["AUTH_PASS"] != "",
 		certFile:        values["TLS_CERT_FILE"],
 		keyFile:         values["TLS_KEY_FILE"],
-		existingService: hasSystemdUserService(),
+		existingService: userServiceInstalled(),
 	}
 	plan.originalEnvPath = suwudir.ConfigFile(defaultDataDir)
 	plan.setDataDir(plan.varDir)
@@ -529,11 +531,17 @@ func printOnboardPreflight(plan onboardPlan) {
 		fmt.Println("    ℹ️  TLS certificate pair will be generated or selected")
 	}
 	if plan.existingService {
-		fmt.Println("    ✅ existing systemd user service found")
-	} else if hasSystemctl() {
-		fmt.Println("    ℹ️  systemd user service is available")
+		fmt.Printf("    ✅ existing %s found\n", userServiceNoun())
+	} else if hasUserServiceBackend() {
+		fmt.Printf("    ℹ️  %s is available\n", userServiceNoun())
 	} else {
-		fmt.Println("    ℹ️  systemd is not available")
+		fmt.Println("    ℹ️  no background service backend on this system")
+	}
+	if runtime.GOOS == "windows" {
+		if _, err := exec.LookPath("pwsh"); err != nil {
+			fmt.Println("    ⚠️  PowerShell 7 (pwsh) not found — required for terminal sessions:")
+			fmt.Println("       winget install Microsoft.PowerShell")
+		}
 	}
 	if len(plan.legacyKeys) > 0 {
 		fmt.Printf("    ⚠️  legacy configuration keys found: %s\n", strings.Join(plan.legacyKeys, ", "))
@@ -757,14 +765,20 @@ func collectOnboardRuntime(plan *onboardPlan) error {
 	} else if plan.varDir != filepath.Join(plan.home, ".suwu") {
 		varDirChoice = "custom"
 	}
+	// The system-wide /var/log option is POSIX-only: on Windows it would
+	// become \var\log\suwu on the current drive (§3.21). Per-user installs
+	// use the home data dir; custom covers everything else.
+	options := []huh.Option[string]{
+		huh.NewOption("~/.suwu — recommended, no sudo needed", "home"),
+	}
+	if runtime.GOOS != "windows" {
+		options = append(options, huh.NewOption("/var/log/suwu — system-wide (must be writable by your user)", "system"))
+	}
+	options = append(options, huh.NewOption("Custom directory", "custom"))
 	form := huh.NewForm(huh.NewGroup(
 		huh.NewSelect[string]().
 			Title("Where should logs and PID files live?").
-			Options(
-				huh.NewOption("~/.suwu — recommended, no sudo needed", "home"),
-				huh.NewOption("/var/log/suwu — system-wide (must be writable by your user)", "system"),
-				huh.NewOption("Custom directory", "custom"),
-			).
+			Options(options...).
 			Value(&varDirChoice),
 	)).WithTheme(tuiTheme())
 	if err := form.Run(); err != nil {
@@ -792,16 +806,13 @@ func collectOnboardRuntime(plan *onboardPlan) error {
 	// moves them (unless the user pinned explicit certificate paths).
 	plan.setDataDir(plan.varDir)
 
-	if hasSystemctl() {
+	if hasUserServiceBackend() {
 		install := !plan.existingService
-		title := "Install a systemd user service?"
-		description := "Suwu can restart automatically and start on login."
 		if plan.existingService {
 			// Default to refreshing so template fixes reach existing units.
 			install = true
-			title = "Refresh the existing systemd user service?"
-			description = "Rewrites the unit from the current settings; drop-ins are kept."
 		}
+		title, description := userServicePrompt(plan.existingService)
 		form = huh.NewForm(huh.NewGroup(
 			huh.NewConfirm().Title(title).Description(description).Value(&install),
 		)).WithTheme(tuiTheme())
@@ -833,7 +844,7 @@ func printOnboardReview(plan onboardPlan) {
 	} else {
 		fmt.Printf("    TLS:            keep %s\n", plan.certFile)
 	}
-	fmt.Printf("\n  Runtime\n    Data directory: %s\n    Config file:    %s\n    Cert directory: %s\n    Systemd:        %s\n    Start service:  %s\n", plan.varDir, plan.envPath, plan.certDir, yesNo(plan.installService || plan.existingService), yesNo(plan.startService))
+	fmt.Printf("\n  Runtime\n    Data directory: %s\n    Config file:    %s\n    Cert directory: %s\n    Service:        %s\n    Start service:  %s\n", plan.varDir, plan.envPath, plan.certDir, yesNo(plan.installService || plan.existingService), yesNo(plan.startService))
 	fmt.Println("\n  Development tools")
 	fmt.Println("    Catalog tools are installed from the Tools screen; everything else is printed")
 	fmt.Println("    as a manual step when onboarding finishes.")
@@ -1012,7 +1023,11 @@ func executeOnboardPlan(plan onboardPlan, sections []onboardSection) error {
 	if onboardHasSection(sections, sectionRuntime) {
 		if err := runStep("Configuring background service", func() error {
 			if !plan.installService && !plan.startService {
-				fmt.Println("    skipped by user")
+				if hasUserServiceBackend() {
+					fmt.Println("    skipped by user")
+				} else {
+					fmt.Println("    no background service backend on this system — skipped")
+				}
 				return nil
 			}
 			// Rewrite the unit whenever onboarding installs or refreshes the
@@ -1120,8 +1135,10 @@ func verifyOnboardPlan(plan onboardPlan, sections []onboardSection) error {
 			return fmt.Errorf("data directory %s: %w", plan.varDir, err)
 		}
 		if plan.startService {
-			if err := systemctlUser("is-active", "--quiet", "suwu"); err != nil {
-				return fmt.Errorf("suwu systemd service is not active: %w", err)
+			// Gated on the service abstraction, not on the OS: each platform's
+			// userServiceActive checks its own backend (§3.21 verify trap).
+			if err := userServiceActive(); err != nil {
+				return fmt.Errorf("suwu background service is not active: %w", err)
 			}
 		}
 	}

@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -205,8 +204,8 @@ func probeDisplay(display string) bool {
 		if err != nil {
 			slog.Warn("graphic: unreadable X lock file", "path", lockPath, "error", err)
 		} else if pid > 0 {
-			// kill(pid, 0) checks existence without sending a signal.
-			if syscall.Kill(pid, 0) == nil {
+			// Check existence without sending a signal (pidAlive).
+			if pidAlive(pid) {
 				// Process alive — verify the socket exists.
 				sockPath := fmt.Sprintf("/tmp/.X11-unix/X%s", num)
 				info, err := os.Stat(sockPath)

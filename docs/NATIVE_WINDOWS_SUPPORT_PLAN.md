@@ -207,6 +207,15 @@ Windows equivalents. Natural mapping:
   before login) is possible but needs admin to install and changes the
   home/dir story — defer; Task Scheduler covers the user scenario.
 
+**Implemented (P2, 2027-01-03):** `service_windows.go` (task backend) +
+`daemon_windows.go` (Go daemon manager: detached spawn, PID file, 5 MiB log
+rotation with `.1`/`.2` generations, env resolution via `pkg/envfile` with
+the script's precedence chain, `tail -f` twin for `logs`). The task action is
+`suwu.exe daemon start` — the task is a logon trigger, not the lifecycle
+owner (§6.2). Stray reaping (the script's `pgrep`/`pkill -f`) is skipped:
+there is no cheap twin that can tell `suwu.exe serve` from other suwu
+invocations, and the PID file is authoritative.
+
 ### 3.7 Daemon stop path shells out to `kill`
 
 `pkg/update/update.go::stopDaemonByPIDFile` runs `kill -INT/-TERM/-9 -<pid>`
@@ -215,6 +224,13 @@ groups. Replace with `os.FindProcess(pid).Signal(os.Kill)` /
 `taskkill /PID <pid>` ladder, and make the upgrade path OS-aware
 (`IsDaemonRunning` also hardcodes `~/.suwu` instead of `suwudir.DataDir()` —
 worth fixing regardless).
+
+**Implemented (P2, 2027-01-03):** PID handling split per platform —
+`pid_unix.go` keeps the `kill -0`/`-INT`/`-TERM`/`-9` group ladder;
+`pid_windows.go` uses `OpenProcess`+`GetExitCodeProcess` liveness and
+`TerminateProcess` stop (a detached server has no console, so no signal
+ever reaches it). `IsDaemonRunning`/`StopDaemon` now resolve the PID file
+via `suwudir.DataDir()` (SUWU_VAR-aware) instead of hardcoded `~/.suwu`.
 
 ### 3.8 Toolchain and git path detection
 
@@ -402,6 +418,13 @@ for Windows** — not worth a separate packaging project (self-extracting
 - Release asset naming: `suwu-<ver>-windows-amd64.zip` (zip per the §3.15
   format decision); `FindAsset` is already `runtime.GOOS`-generic.
 
+**Status (P2):** rename-based replace, pure-Go extraction and `FindAsset`
+carry over unchanged. The backup-delete concern is already tolerated
+(`_ = os.Remove`) and now carries a comment documenting the Windows
+sharing-violation case. `StopDaemon`/`StartDaemon` are OS-aware (§3.7);
+`StartDaemon` re-execs `suwu daemon start`, which is the Go daemon manager
+on Windows.
+
 ### 3.17 Notification socket (`suwu send`, `pkg/notify`)
 
 File-based AF_UNIX at `%USERPROFILE%\.suwu\suwu.sock`. Go supports AF_UNIX on
@@ -459,7 +482,7 @@ defined only in `service_linux.go`/`service_darwin.go` — there is **no
 packages are fixed (`suwu service-install` → `installUserService()`,
 `main.go:1086`, hits the same wall). The WSL plan's service abstraction work
 (§4.3 there: `serviceBackend` field, `systemdBooted()`/`systemdUsable()`) is
-the prerequisite; §3.4 below is the Windows backend.
+the prerequisite; §3.6 below is the Windows backend.
 
 With that in place, phase by phase:
 
@@ -479,8 +502,26 @@ With that in place, phase by phase:
 
 **Net:** 3 of the 5 execute steps are pure Go and work unchanged; the whole
 collection/review TUI works. The adaptation surface is exactly the service
-story (prompts, step 4, verify gating, daemon hints) — the same §3.4 work the
+story (prompts, step 4, verify gating, daemon hints) — the same §3.6 work the
 CLI inventory already counts under `suwu onboard` = Adapt.
+
+**Adaptation surface implemented (P2, 2027-01-03):** service prompts gated
+on `hasUserServiceBackend()` with per-platform `userServicePrompt()` wording
+(honest about what each backend does — the Windows task starts at logon, no
+crash-restart claim); preflight is backend-neutral (`userServiceNoun()`) +
+adds the pwsh prerequisite check; the `/var/log/suwu` option is hidden on
+Windows; step 4's skip message distinguishes "skipped by user" from "no
+background service backend"; verify gates on `userServiceActive()` per
+platform instead of the raw `systemctl` call; the completion hints work once
+the Go daemon manager and task backend exist.
+
+**Discovered bug (linux, NOT fixed — kept out of P2 scope):** execute step 4
+gates the install on `hasUserService()`, which on linux carries *installed*
+semantics (`hasSystemdUserService` — the unit file exists). On a fresh
+machine the unit file does not exist yet, so a fresh linux onboard silently
+skips the service install the user just approved. One-line fix once agreed:
+gate step 4 on `hasUserServiceBackend()` (the hook P2 added). Windows is not
+affected (its `hasUserService` is "backend available" semantics).
 
 ---
 
@@ -722,14 +763,24 @@ unreliable, the fallback (loopback TCP or named pipe) is contained inside
 `go doc`), so the constant itself needs a platform-neutral token (a
 `sigWinch` var per GOOS) or a no-arg repaint method.
 
-### 6.2 Service
+### 6.2 Service (refined during P2 implementation)
 
-`cmd/Suwu/service_windows.go`: `hasUserService` = task exists;
-`installUserService` = `schtasks /Create /TN Suwu /SC ONLOGON`;
-`userServiceRedirect` handles start/stop/status via `schtasks /Run|/End` +
-PID-file check, falling back to the embedded **Go** daemon manager (a
-`serve_suwu.go` equivalent: detached spawn + PID + log rotation in Go, not
-bash). `suwu daemon` subcommand names stay identical across platforms.
+`cmd/Suwu/service_windows.go` implements the service abstraction on top of a
+per-user Task Scheduler task (`schtasks /Create /TN Suwu /SC ONLOGON /RL
+LIMITED`, no admin). One refinement over the original sketch: **the task is
+a logon trigger, not the lifecycle owner.** Its action is `suwu.exe daemon
+start` — the Go daemon manager (`daemon_windows.go`, a `serve_suwu.sh` twin:
+detached spawn + PID file + log rotation) — so the server gets the same
+lifecycle however it was started. `schtasks /End` kills the short-lived task
+process, *not* the detached server, so `userServiceRedirect` handles only
+`install`/`uninstall`; `start`/`stop`/`restart`/`status`/`logs` fall through
+to the Go daemon manager (PID-file based). `hasUserService` follows
+"backend available" semantics on Windows (schtasks always exists), not
+linux's "installed" semantics — onboarding gates its install step on it, and
+a fresh machine has no task yet. Cross-platform hooks added to all three
+backends: `hasUserServiceBackend`, `userServiceInstalled`, `userServiceNoun`,
+`userServicePrompt`, `userServiceActive`. `suwu daemon` subcommand names stay
+identical across platforms.
 
 ### 6.3 Catalogs
 
@@ -758,8 +809,8 @@ the release authority.
 | Phase | Deliverable |
 |---|---|
 | 1 | ✅ **Done (2027-01-03).** `pkg/pty` platform-split backend: `backend_unix.go` keeps `creack/pty` (`StartWithSize` — `Setsid`/`Setctty` + parent-side slave close are load-bearing), `backend_windows.go` uses xpty's ConPTY, both behind a `ptm` interface; xpty promoted to a direct dep. pwsh-only resolver (`shell_unix.go`/`shell_windows.go`) with an actionable missing-pwsh error. `foreground_windows.go` stub. `RepaintSignal` token replaces the raw `syscall.SIGWINCH` call site. `forward_ports_windows.go` stub + `xdisplay.go` tagged `!windows` with a 410 Gone Windows handler. **Verified:** Linux build + full tests green; `GOOS=windows` build + vet green for `pkg/pty`/`pkg/session`/`pkg/server`; gofmt clean. Remaining full-module blockers (P2/P3): `cmd/Suwu` (service funcs — P2; `use.go` `syscall.Kill`), `pkg/xdisplay` package itself (tag out — P3). The `syscall.Exec` sites previously listed as blockers here are **not** blockers — Go 1.27 has Windows `syscall.Exec` (§3.4). Runtime verification on real hardware: §6.7 checklist. |
-| 2 | `service_windows.go` + Go daemon manager + `service-install`; upgrade/stop OS-aware fixes |
-| 3 | CLI passthrough runtime check (§3.4), daemon stop path (§3.7), port lister, FS guards |
+| 2 | ✅ **Done (2027-01-03).** `service_windows.go` (Task Scheduler task backend + cross-platform hooks) + `daemon_windows.go` Go daemon manager (detached spawn `CREATE_NO_WINDOW\|DETACHED_PROCESS`, PID file, 5 MiB log rotation, `pkg/envfile`-based env resolution, `tail -f` twin for `logs`) + `daemon.go` split (`runEmbeddedDaemon` hook; the bash fallback stays on Unix). `use.go` tagged `!windows` + honest Windows stub; `pkg/xdisplay` made Windows-compilable via a `pidAlive` split (pulled into P2 — `cmd/Suwu` imports it). Onboarding §3.21 adaptations: backend-neutral prompts/preflight, pwsh prerequisite check, `/var/log` option hidden on Windows, honest step-4 skip message, `userServiceActive()` verify gate. `pkg/update`: platform PID helpers (`pid_unix.go`/`pid_windows.go`) + `suwudir.DataDir()` PID-file resolution. **Verified:** Linux build + full tests green; `GOOS=windows` build + vet (incl. tests) green for the **whole module**. Discovered but not fixed: linux onboard fresh-install gating bug — §3.21. |
+| 3 | CLI passthrough runtime check (§3.4), port lister (`GetExtendedTcpTable`; stub in place), FS guards |
 | 4 | Catalogs: tools + LSP `windows-amd64` entries with pins; herdr-core `windows-x86_64` + zip-aware fetch/embed; mise entry (decided, §7 Q5) |
 | 5 | `install.ps1`, release matrix (`windows-amd64`), windows CI job, docs (install/get-started/SmartScreen/firewall/CA-import) |
 | 6 | Polish: VT-mirror mouse-mode detection, PS7 `suwu send`; OSC 7 CWD restore only if the degradation proves impossible (§7 Q4); winget/scoop deferred (§7 Q7) |

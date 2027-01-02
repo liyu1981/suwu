@@ -472,16 +472,18 @@ Examples:
 Manage a background Suwu server daemon.
 
 Commands:
-  start       Start the daemon (systemd or embedded script)
+  start       Start the daemon
   stop        Stop the daemon
   restart     Restart the daemon
   status      Show daemon status
   logs        Follow daemon logs
-  install     Install systemd user service (if available)
-  uninstall   Remove systemd user service
+  install     Install the background service (if available)
+  uninstall   Remove the background service
 
-When a systemd user service is installed, start/stop/restart/status/logs
-are delegated to systemctl --user / journalctl --user automatically.
+When a background service (systemd user service, launchd agent, or Task
+Scheduler task) is installed, the standard subcommands are delegated to it
+automatically. On Windows the embedded Go manager owns start/stop/status —
+the task is only a logon trigger.
 
 Examples:
   suwu daemon start

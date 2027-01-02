@@ -1,40 +1,37 @@
 package main
 
 import (
-	_ "embed"
-	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"strings"
 
 	"suwu/pkg/suwudir"
 )
 
-//go:embed serve_suwu.sh
-var serveScript string
-
-// daemon executes the embedded serve_suwu.sh via bash -s, forwarding the
-// given subcommand (start, stop, restart, status, logs). Environment
-// variables (SUWU_BIN, SUWU_VAR) are set so the script manages the correct
-// binary and data paths.
+// daemon executes the embedded daemon manager for the given subcommand
+// (start, stop, restart, status, logs). Environment variables (SUWU_BIN,
+// SUWU_VAR) are set so the manager uses the correct binary and data paths.
 //
-// When a systemd user service is installed, the standard subcommands
-// (start, stop, restart, status, logs) are redirected to systemctl/journalctl
-// so the service gets systemd's crash recovery and lifecycle management.
+// When a background service (systemd user service, launchd agent, Task
+// Scheduler task) is installed, the standard subcommands are redirected to
+// the service manager so the service gets its lifecycle management.
+//
+// The embedded manager itself is platform-specific (runEmbeddedDaemon):
+// the serve_suwu.sh script via bash on Unix, a Go implementation on
+// Windows where there is no bash (docs/NATIVE_WINDOWS_SUPPORT_PLAN.md
+// §3.6/§6.2).
 func daemon(args []string) error {
-	// ── Systemd redirect ─────────────────────────────────────────────
-	// If the systemd service file is installed, delegate to systemctl
-	// for the standard subcommands. This gives the service auto-restart
-	// on crash, clean stop semantics, and journal-based logs.
+	// ── Service redirect ─────────────────────────────────────────────
+	// If a service is installed, delegate to the service manager for the
+	// standard subcommands. This gives the service crash recovery and
+	// lifecycle management where the platform provides it.
 	if handled, err := userServiceRedirect(args); handled {
 		return err
 	}
 
-	// ── Embedded bash-script fallback ────────────────────────────────
-	// When systemd is not in use, the original shell-script daemon
-	// manager handles start/stop/restart/status/logs.
+	// ── Embedded manager fallback ────────────────────────────────────
+	// When no service is in use, the embedded daemon manager handles
+	// start/stop/restart/status/logs.
 	bin, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("resolve executable: %w", err)
@@ -44,7 +41,7 @@ func daemon(args []string) error {
 		return fmt.Errorf("resolve symlinks: %w", err)
 	}
 
-	// Let the script find the binary that is currently running.
+	// Let the manager find the binary that is currently running.
 	if os.Getenv("SUWU_BIN") == "" {
 		os.Setenv("SUWU_BIN", bin)
 	}
@@ -58,17 +55,5 @@ func daemon(args []string) error {
 		os.Setenv("SUWU_VAR", dataDir)
 	}
 
-	cmd := exec.Command("bash", "-s")
-	cmd.Args = append([]string{"bash", "-s"}, args...)
-	cmd.Stdin = strings.NewReader(serveScript)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	if err := cmd.Run(); err != nil {
-		var exitErr *exec.ExitError
-		if errors.As(err, &exitErr) {
-			os.Exit(exitErr.ExitCode())
-		}
-		return err
-	}
-	return nil
+	return runEmbeddedDaemon(args)
 }

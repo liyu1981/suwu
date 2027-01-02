@@ -15,9 +15,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 
+	"suwu/pkg/suwudir"
 	"suwu/pkg/version"
 
 	"golang.org/x/mod/semver"
@@ -228,7 +230,11 @@ func DownloadAndReplace(ctx context.Context, asset ReleaseAsset, currentBinPath 
 
 	// Backup current binary.
 	backupPath := currentBinPath + ".bak"
-	_ = os.Remove(backupPath) // remove old backup
+	// Remove the old backup. The error is tolerated deliberately: on Windows,
+	// if that .bak is the currently running image (two upgrades without a
+	// restart), the delete fails with a sharing violation and is harmless —
+	// the next upgrade after a restart cleans it up (§3.16).
+	_ = os.Remove(backupPath)
 	if err := os.Rename(currentBinPath, backupPath); err != nil {
 		return fmt.Errorf("backup current binary: %w", err)
 	}
@@ -282,24 +288,33 @@ func extractBinary(tarGzPath string) ([]byte, error) {
 }
 
 // IsDaemonRunning checks if the daemon process is alive by looking for the
-// PID file in the default data directory (~/.suwu/suwu.pid).
+// PID file in the data directory (SUWU-aware, not a hardcoded ~/.suwu).
 func IsDaemonRunning() bool {
-	home, err := os.UserHomeDir()
+	pidFile, err := daemonPIDFile()
 	if err != nil {
 		return false
 	}
-	pidFile := filepath.Join(home, ".suwu", "suwu.pid")
 	return checkPIDFile(pidFile)
 }
 
-// StopDaemon sends SIGINT to the daemon process and waits for it to stop.
+// StopDaemon stops the daemon process and waits for it to exit.
 func StopDaemon() error {
-	home, err := os.UserHomeDir()
+	pidFile, err := daemonPIDFile()
 	if err != nil {
-		return fmt.Errorf("resolve home: %w", err)
+		return err
 	}
-	pidFile := filepath.Join(home, ".suwu", "suwu.pid")
 	return stopDaemonByPIDFile(pidFile)
+}
+
+// daemonPIDFile returns the daemon's PID file. It lives in the same data
+// directory the daemon manager uses (SUWU_VAR-aware via suwudir.DataDir —
+// was hardcoded to ~/.suwu, §3.7 of the native Windows plan).
+func daemonPIDFile() (string, error) {
+	dir, err := suwudir.DataDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "suwu.pid"), nil
 }
 
 // StartDaemon starts the daemon by re-executing "suwu daemon start".
@@ -333,13 +348,11 @@ func checkPIDFile(pidFile string) bool {
 	if err != nil {
 		return false
 	}
-	pid := strings.TrimSpace(string(data))
-	if pid == "" {
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
 		return false
 	}
-	// Check if process group exists (daemon uses setsid).
-	cmd := exec.Command("kill", "-0", "-"+pid)
-	return cmd.Run() == nil
+	return pidAlive(pid)
 }
 
 func stopDaemonByPIDFile(pidFile string) error {
@@ -347,31 +360,13 @@ func stopDaemonByPIDFile(pidFile string) error {
 	if err != nil {
 		return nil // no PID file, nothing to stop
 	}
-	pid := strings.TrimSpace(string(data))
-	if pid == "" {
-		return nil
+	pid, err := strconv.Atoi(strings.TrimSpace(string(data)))
+	if err != nil {
+		return nil // unreadable PID, nothing we can stop
 	}
-
-	// Graceful: SIGINT.
-	_ = exec.Command("kill", "-INT", "-"+pid).Run()
-
-	// Wait up to daemonStopTimeout for process to exit.
-	deadline := time.Now().Add(daemonStopTimeout)
-	for time.Now().Before(deadline) {
-		if !checkPIDFile(pidFile) {
-			return nil
-		}
-		time.Sleep(100 * time.Millisecond)
-	}
-
-	// Force: SIGTERM.
-	_ = exec.Command("kill", "-TERM", "-"+pid).Run()
-	time.Sleep(500 * time.Millisecond)
-
-	// Last resort: SIGKILL.
-	_ = exec.Command("kill", "-9", "-"+pid).Run()
-	time.Sleep(200 * time.Millisecond)
-
+	// Platform ladder: graceful signal cascade on Unix, TerminateProcess on
+	// Windows (pid_unix.go / pid_windows.go).
+	stopPID(pid)
 	return nil
 }
 

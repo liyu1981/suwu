@@ -205,6 +205,42 @@ func installUserService() error   { return installLaunchdService() }
 func uninstallUserService() error { return uninstallLaunchdService() }
 func startUserService() error     { return startLaunchdService() }
 
+// ── Cross-platform service hooks (docs/NATIVE_WINDOWS_SUPPORT_PLAN.md §3.21) ──
+
+// hasUserServiceBackend reports whether the service backend is available at
+// all (launchctl in PATH). Onboarding gates its service prompts on this.
+func hasUserServiceBackend() bool { return hasLaunchctl() }
+
+// userServiceInstalled reports whether the launchd agent is installed.
+func userServiceInstalled() bool { return hasLaunchdUserService() }
+
+// userServiceNoun names the backend for user-facing text.
+func userServiceNoun() string { return "launchd user agent" }
+
+// userServicePrompt returns the install/refresh prompt title and description.
+func userServicePrompt(refresh bool) (string, string) {
+	if refresh {
+		return "Refresh the existing launchd user agent?",
+			"Rewrites the plist from the current settings."
+	}
+	return "Install a launchd user agent?",
+		"Suwu can restart automatically and start on login."
+}
+
+// userServiceActive reports whether the service is running. launchctl print
+// succeeds when the task is loaded; with KeepAlive=true launchd keeps it
+// running, so "loaded" is the honest activity check for onboarding verify.
+// A stricter parse would depend on the exact `state =` line format, which
+// varies across macOS versions.
+func userServiceActive() error {
+	uid := os.Getuid()
+	out, err := exec.Command("launchctl", "print", fmt.Sprintf("gui/%d/%s", uid, launchdLabel)).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("launchctl print: %s (%w)", strings.TrimSpace(string(out)), err)
+	}
+	return nil
+}
+
 func userServiceRedirect(args []string) (bool, error) {
 	if !hasLaunchdUserService() || len(args) == 0 {
 		return false, nil

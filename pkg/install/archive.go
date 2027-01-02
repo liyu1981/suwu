@@ -12,6 +12,7 @@ import (
 
 	"suwu/pkg/background"
 	"suwu/pkg/extension"
+	"suwu/pkg/winname"
 )
 
 // idGrammar describes the id rule in error messages. Both kinds validate ids
@@ -241,6 +242,12 @@ func FromArchive(kind Kind, r io.ReaderAt, size int64, opt Options) (Item, error
 		}
 		if !isRegularZipEntry(f) {
 			return Item{Kind: kind, ID: root.id}, fmt.Errorf("%s: not a regular file (mode %v)", f.Name, info.Mode())
+		}
+		// Windows filesystem semantics (§3.18 of the plan): reserved device
+		// names and trailing dots/spaces cannot be created there. Guard is a
+		// no-op on non-Windows hosts.
+		if err := winname.Guard(f.Name); err != nil {
+			return Item{Kind: kind, ID: root.id}, fmt.Errorf("%s: %w", f.Name, err)
 		}
 		// The declared size is a cheap early reject; the actual copy is
 		// bounded again by Stage.WriteFile.

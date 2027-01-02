@@ -142,7 +142,7 @@ suwu spawns the shell itself (`exec.Command(shell)`, no `-NoProfile`), so it
 controls the launch environment and whether the user's `$PROFILE` loads.
 Set `TERM`-family env vars only where meaningful (§3.19).
 
-### 3.4 `syscall.Exec` — three call sites (re-verified 2027-01-03: compiles)
+### 3.4 `syscall.Exec` — three call sites (compiles; EWINDOWS stub; fixed in P3)
 
 Correction to the original assessment: `syscall.Exec` **exists** in Go's
 Windows `syscall` package with the repo's toolchain (Go 1.27 —
@@ -155,6 +155,20 @@ was wrong:
 - `cmd/Suwu/hc.go:26` (`suwu hc`): compiles.
 - `pkg/maxbundle/cli.go:153` (suwu-max bootstrap): compiles; moot anyway —
   suwu-max is out of Windows scope (§3.14).
+
+**Implemented (P3, 2027-01-03):** `go doc` resolves the symbol, but
+`$GOROOT/src/syscall/exec_windows.go:453` shows the entire function body is
+`return EWINDOWS` — the symbol exists, the capability does not. On Windows
+`Exec` therefore never succeeds at *runtime*:
+
+- `runTool`'s spawn-and-wait fallback already covered `suwu exec`, but the
+  failed `Exec` call was wasted work; `runTool` now skips `Exec` entirely on
+  Windows (`runtime.GOOS` branch) and goes straight to spawn-and-wait.
+- `suwu hc` had **no** fallback — `Exec` fails → error + exit 1, so `suwu hc`
+  was broken on Windows. It now spawns-and-waits with inherited stdio and
+  passes the exit code through (same pattern as runTool's fallback).
+- `pkg/maxbundle/cli.go` has its own fallback, but suwu-max is out of scope
+  (§3.14) — left alone.
 
 The verified Windows `syscall` symbol matrix (Go 1.27, `go doc`):
 
@@ -450,6 +464,24 @@ a tiny `suwu send --tcp` loopback option later.
 - **Long paths** (>260 chars): Go mostly handles it; note the manifest option
   if users hit `MAX_PATH`.
 
+**Status (P3, 2027-01-03):**
+
+- **Symlinks:** already guarded — `isRegularZipEntry` rejects symlinked zip
+  entries and `Stage.verify` rejects symlinks in the staged tree, both with
+  honest errors. Nothing to add.
+- **Reserved names:** new `pkg/winname` — `Guard` rejects reserved device
+  base names (CON/PRN/AUX/NUL, COM1–9, LPT1–9; case-insensitive, extension
+  ignored) and segments with trailing dots/spaces; no-op on non-Windows
+  hosts (these are Windows FS semantics, not general hygiene). Applied to
+  both upload handlers (Files + Dropbox tiles), `pkg/install`'s
+  `FromArchive` members and `Stage.verify`. `handleSftpUpload` is
+  deliberately NOT guarded — it writes to a *remote* SFTP session whose FS
+  is not necessarily Windows.
+- **Error surfacing:** already fine — `handleFileUpload` and the Dropbox
+  upload return `err.Error()` ("failed to create/write file: …"), so
+  sharing-violation text reaches the tile.
+- **Long paths:** note only; no code change.
+
 ### 3.19 Encoding and terminal ergonomics
 
 - pwsh 7 defaults to UTF-8 under Windows Terminal; the residual risk is
@@ -459,6 +491,12 @@ a tiny `suwu send --tcp` loopback option later.
   needs it — decide during implementation, not before.
 - ConPTY + libghostty-vt: verify the VT stream (sixel/graphics requests are
   already out; mouse, alt-screen, truecolor are in scope).
+
+**Decision (P3, 2027-01-03):** no UTF-8 launch wrapper for now. Windows
+Terminal + pwsh 7 (UTF-8 by default) is the baseline host; adding
+`-Command "[Console]::OutputEncoding=…"` to every spawn adds complexity for
+a legacy-conhost scenario that has not been observed. Revisit if a user hits
+it.
 
 ### 3.20 What is *not* a gap
 
@@ -810,7 +848,7 @@ the release authority.
 |---|---|
 | 1 | ✅ **Done (2027-01-03).** `pkg/pty` platform-split backend: `backend_unix.go` keeps `creack/pty` (`StartWithSize` — `Setsid`/`Setctty` + parent-side slave close are load-bearing), `backend_windows.go` uses xpty's ConPTY, both behind a `ptm` interface; xpty promoted to a direct dep. pwsh-only resolver (`shell_unix.go`/`shell_windows.go`) with an actionable missing-pwsh error. `foreground_windows.go` stub. `RepaintSignal` token replaces the raw `syscall.SIGWINCH` call site. `forward_ports_windows.go` stub + `xdisplay.go` tagged `!windows` with a 410 Gone Windows handler. **Verified:** Linux build + full tests green; `GOOS=windows` build + vet green for `pkg/pty`/`pkg/session`/`pkg/server`; gofmt clean. Remaining full-module blockers (P2/P3): `cmd/Suwu` (service funcs — P2; `use.go` `syscall.Kill`), `pkg/xdisplay` package itself (tag out — P3). The `syscall.Exec` sites previously listed as blockers here are **not** blockers — Go 1.27 has Windows `syscall.Exec` (§3.4). Runtime verification on real hardware: §6.7 checklist. |
 | 2 | ✅ **Done (2027-01-03).** `service_windows.go` (Task Scheduler task backend + cross-platform hooks) + `daemon_windows.go` Go daemon manager (detached spawn `CREATE_NO_WINDOW\|DETACHED_PROCESS`, PID file, 5 MiB log rotation, `pkg/envfile`-based env resolution, `tail -f` twin for `logs`) + `daemon.go` split (`runEmbeddedDaemon` hook; the bash fallback stays on Unix). `use.go` tagged `!windows` + honest Windows stub; `pkg/xdisplay` made Windows-compilable via a `pidAlive` split (pulled into P2 — `cmd/Suwu` imports it). Onboarding §3.21 adaptations: backend-neutral prompts/preflight, pwsh prerequisite check, `/var/log` option hidden on Windows, honest step-4 skip message, `userServiceActive()` verify gate. `pkg/update`: platform PID helpers (`pid_unix.go`/`pid_windows.go`) + `suwudir.DataDir()` PID-file resolution. **Verified:** Linux build + full tests green; `GOOS=windows` build + vet (incl. tests) green for the **whole module**. Discovered but not fixed: linux onboard fresh-install gating bug — §3.21. |
-| 3 | CLI passthrough runtime check (§3.4), port lister (`GetExtendedTcpTable`; stub in place), FS guards |
+| 3 | ✅ **Done (2027-01-03).** CLI passthrough (§3.4): `syscall.Exec` turns out to be an always-`EWINDOWS` stub — `runTool` now skips `Exec` on Windows (straight to spawn-and-wait), and `suwu hc` gained a spawn-and-wait path (it was broken: failed `Exec` → error + exit 1). Port lister: real `GetExtendedTcpTable` via lazy DLL (OWNER_PID_LISTENER class, IPv4+IPv6; x/sys does not export the API); the `dwLocalPort` byte order is the one unverified part — §6.7 item 11. FS guards (§3.18): new `pkg/winname` (reserved device names + trailing dot/space, no-op on non-Windows) applied to both upload handlers + `pkg/install` (archive members + staged tree); symlink guards already existed; error surfacing already returned `err.Error()`. **Verified:** Linux tests green (new `winname` tests); `GOOS=windows` build + vet green. |
 | 4 | Catalogs: tools + LSP `windows-amd64` entries with pins; herdr-core `windows-x86_64` + zip-aware fetch/embed; mise entry (decided, §7 Q5) |
 | 5 | `install.ps1`, release matrix (`windows-amd64`), windows CI job, docs (install/get-started/SmartScreen/firewall/CA-import) |
 | 6 | Polish: VT-mirror mouse-mode detection, PS7 `suwu send`; OSC 7 CWD restore only if the degradation proves impossible (§7 Q4); winget/scoop deferred (§7 Q7) |
@@ -847,6 +885,16 @@ three service functions is enough for a smoke test.
    shows the honest message (§3.13).
 10. **`suwu code file:line`** from pwsh opens the right file/range
     (drive-letter parsing verified statically, §4.6).
+11. **Port lister:** with the server running and known ports listening
+    (e.g. 8181), the server-ports endpoint / forward tile's port detection
+    returns the right ports — this verifies the `GetExtendedTcpTable`
+    `dwLocalPort` byte order, the one unverified part of P3 (§6.6 row 3).
+12. **CLI passthrough:** `suwu exec <installed-tool>` and `suwu hc` run the
+    tool with inherited stdio and pass the exit code through (the
+    spawn-and-wait path, §3.4).
+13. **Reserved-name uploads:** uploading a file named `CON.txt` through the
+    Files or Dropbox tile is rejected with a clear error (§3.18); normal
+    names still succeed.
 
 ---
 

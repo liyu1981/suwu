@@ -33,6 +33,7 @@ import (
 	"suwu/pkg/sftp"
 	"suwu/pkg/staticserve"
 	"suwu/pkg/todomd"
+	"suwu/pkg/winname"
 )
 
 // CSP is the Content-Security-Policy applied to all HTML responses.
@@ -1396,6 +1397,10 @@ func (s *Server) handleFileUpload(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid filename"})
 		return
 	}
+	if err := winname.Guard(filename); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
 
 	dstPath := filepath.Join(dirPath, filename)
 
@@ -1558,6 +1563,10 @@ func (s *Server) handleDropboxUpload(w http.ResponseWriter, r *http.Request) {
 	filename := filepath.Base(handler.Filename)
 	if filename == "." || filename == ".." {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid filename"})
+		return
+	}
+	if err := winname.Guard(filename); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
 

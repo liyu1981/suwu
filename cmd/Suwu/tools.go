@@ -560,19 +560,26 @@ func resolveExecTarget(dataDir, name string, allowSystem bool) (string, bool) {
 func runTool(path, name string, args []string, binDir string) int {
 	env := withBinPath(os.Environ(), binDir)
 	argv := append([]string{name}, args...)
-	if err := syscall.Exec(path, argv, env); err != nil {
-		cmd := exec.Command(path, args...)
-		cmd.Args = argv
-		cmd.Env = env
-		cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
-		if runErr := cmd.Run(); runErr != nil {
-			var exit *exec.ExitError
-			if errors.As(runErr, &exit) {
-				return exit.ExitCode()
-			}
-			fmt.Fprintf(os.Stderr, "exec: %v\n", runErr)
-			return 1
+	// syscall.Exec replaces this process on Unix. On Windows the symbol
+	// exists but is a stub that always returns EWINDOWS (plan §3.4), so
+	// Windows goes straight to spawn-and-wait below.
+	if runtime.GOOS != "windows" {
+		if err := syscall.Exec(path, argv, env); err == nil {
+			return 0 // unreachable: a successful Exec never returns
 		}
+		// Exec failed; fall through to spawn-and-wait.
+	}
+	cmd := exec.Command(path, args...)
+	cmd.Args = argv
+	cmd.Env = env
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if runErr := cmd.Run(); runErr != nil {
+		var exit *exec.ExitError
+		if errors.As(runErr, &exit) {
+			return exit.ExitCode()
+		}
+		fmt.Fprintf(os.Stderr, "exec: %v\n", runErr)
+		return 1
 	}
 	return 0
 }

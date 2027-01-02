@@ -27,6 +27,7 @@ import (
 
 	"suwu/pkg/background"
 	"suwu/pkg/extension"
+	"suwu/pkg/winname"
 )
 
 // Kind is what is being installed. The two kinds install into the two
@@ -356,6 +357,12 @@ func (s *Stage) verify() error {
 		}
 		if d.Type()&os.ModeSymlink != 0 {
 			return fmt.Errorf("%s: symlink in the staged tree", p)
+		}
+		// Windows filesystem semantics (§3.18 of the plan): the staged tree
+		// must be creatable on Windows too. Guard is a no-op on non-Windows
+		// hosts.
+		if err := winname.Guard(p); err != nil {
+			return fmt.Errorf("%s: %w", p, err)
 		}
 		return nil
 	})

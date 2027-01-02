@@ -1,16 +1,35 @@
 # Running Suwu inside WSL — Feature Plan
 
 > **Status:** planned, not started.
+> **Revision 2 (2027-01-02):** re-researched against the codebase ~500 commits
+> after revision 1. Every gap below was re-verified against current code; two
+> new gaps were found (§3.3); the design was rewritten around the service
+> abstraction, sectioned onboarding wizard, and `~/.suwu` root that landed in
+> the meantime (§4.3, §4.6); a native-Windows assessment was added (§10).
 > **Goal:** `suwu` installs, onboards, runs in the background, and is reachable
 > from the *Windows* browser with no WSL-specific guesswork — whether the
 > distro boots systemd or not.
 
 Companion docs: `docs/INSTALL_PLAN.md` (install/onboard plumbing),
+`docs/MACOS_SUPPORT_PLAN.md` (shares `pkg/platform` and the `OpenBrowser`
+helper; its §4.2 explicitly defers that package to this plan),
 `docs/DB_BROWSER_PLAN.md` (plan format).
 
-Owner area: new `pkg/platform/`, `cmd/Suwu/{main,onboard,systemd,daemon}.go`,
-`cmd/Suwu/serve_suwu.sh`, `serve-dev.sh`, `install.sh`,
-`website/docs/pages/get-started.content.html`.
+Owner area: new `pkg/platform/`, `cmd/Suwu/{main,onboard,systemd,daemon,
+service_linux}.go`, new `cmd/Suwu/wsl.go`, `cmd/Suwu/serve_suwu.sh`,
+`serve-dev.sh`, `install.sh`, `website/docs/pages/get-started.content.html`.
+
+**What changed since revision 1** (summary for reviewers):
+
+| Area | Then | Now |
+|---|---|---|
+| Background service | systemd-only, one installer | build-tagged `service_linux.go`/`service_darwin.go` abstraction (`hasUserService`, `installUserService`, `userServiceRedirect`); `suwu service-install` command; launchd scaffolding for macOS |
+| Onboarding | single wizard | sectioned: `suwu onboard --server/--password/--tls/--runtime/--tools`, review → execute → verify flow |
+| Config layout | `.env` in data dir | single `~/.suwu` root (`pkg/suwudir`): `suwu.env`, `cert/`, logs, PID, socket |
+| Server modes | `NO_TLS` flag | explicit `SERVER_MODE=https\|http\|https+http`, wildcard `AllowedHosts` |
+| Host display | banner showed literal `auto` | `HOST=auto` resolves to the machine hostname in `CreateConfig` and `serve_suwu.sh` (wrong under WSL NAT — gap re-verified, fix points moved) |
+| Platform-aware extras | — | tools catalog, LSP catalog, herdr-core, suwu-max bundles — all keyed `runtime.GOOS-GOARCH`; all WSL-safe (WSL is `linux`), none has `windows-*` entries (§10) |
+| Release matrix | linux only | linux + darwin (install.sh still hardcodes `linux` — coordination note §4.7) |
 
 ---
 
@@ -37,17 +56,22 @@ and, deliberately, **zero new configuration keys** for the common case.
 
 ## 2. What already works (baseline)
 
-Be honest about the starting point — this is de-risking, not a port:
+Be honest about the starting point — this is de-risking, not a port. Re-verified
+against current `master`:
 
 | Piece | Why it works in WSL |
 |---|---|
 | Release binary | `CGO_ENABLED=0` → static linux/amd64,arm64 runs on any WSL distro |
 | `install.sh` | `uname -m` → `amd64`/`arm64`; `curl`/`tar`/`/dev/tty` all present |
 | Default bind | `HOST=127.0.0.1`; WSL2 `localhostForwarding` (default on) forwards Windows `localhost` → WSL loopback |
-| TLS cert | `certs.DetectHosts()` already includes `localhost` and `127.0.0.1` |
-| PTY state | `/proc/<pid>/cwd` and `/proc/<pid>/stat` exist under WSL |
-| Notifications | `suwu send` unix socket at `~/.suwu/suwu.sock` |
+| TLS cert | `certs.DetectHosts()` already includes `localhost` and `127.0.0.1`; certs live in `~/.suwu/cert/` |
+| Local CA | served at `/ca.crt` (`pkg/server`) — the Windows browser can import it to trust the local CA (§4.6) |
+| PTY state | `/proc/<pid>/cwd` and `/proc/<pid>/stat` exist under WSL; `pkg/pty/foreground_linux.go` is the live path |
+| Notifications | `suwu send` unix socket at `~/.suwu/suwu.sock` (data dir per `pkg/suwudir`) |
 | Upgrade | `pkg/update.FindAsset` matches `linux-<arch>` |
+| Background service fallback | `cmd/Suwu/daemon.go` → `userServiceRedirect()` returns false when no unit file exists → embedded `serve_suwu.sh` (`nohup setsid`) manager works; `setsid`/`stat -c%s` are present on WSL distros |
+| Tools / LSP / herdr / suwu-max | `pkg/tools`, `pkg/lsp`, `pkg/herdr`, `pkg/maxbundle` all key on `runtime.GOOS`-`GOARCH`; WSL reports `linux`, so catalogs resolve. No changes needed |
+| Server features | static serve, DB browser, Dropbox, SFTP, folder sync, code explorer, Baikal, note editor are all server-side HTTP/WS — platform-agnostic |
 | Dev tools | `devenv-checklist.json` shells out to `apt-get`/`dnf`/`pacman`, which WSL distros have |
 
 **One thing the baseline does not give you:** a WSL distro does not boot at
@@ -65,62 +89,85 @@ are what turns "runs if you know the tricks" into "just works".
 
 ## 3. Concrete gaps
 
-Each gap is tied to the exact code that causes it.
+Each gap was re-verified against current code; anchors are function names,
+which moved since revision 1.
 
 ### 3.1 No WSL detection anywhere
 
-`grep -ri wsl` over the repo returns nothing. Every platform decision is
-implicit: `runtime.GOOS == "linux"`. WSL needs to be distinguishable from
-desktop Linux because its *browser is on another OS* and its *init system is
-optional*.
+`grep -ri wsl` over the repo returns nothing (the only near-match is a test
+name). Every platform decision is implicit: `runtime.GOOS == "linux"`. WSL
+needs to be distinguishable from desktop Linux because its *browser is on
+another OS* and its *init system is optional*.
 
 ### 3.2 Misleading URL when `HOST=auto`
 
-The `auto` profile (LAN) does this:
+The `auto` profile (LAN) now resolves the display host in three places, all
+of which are wrong under WSL2 NAT (the Windows host cannot reach the WSL
+hostname or the `172.x` NAT address):
 
-- `pkg/auth/auth.go::CreateConfig` → `DisplayHost = localMachineHosts()[0]`
-  (the WSL hostname, e.g. `DESKTOP-ABC`).
-- `pkg/auth/auth.go::localMachineHosts` also adds the WSL NAT address
-  (`172.x.x.x` on `eth0`) to `AllowedHosts`.
-- `cmd/Suwu/serve_suwu.sh` → `DISPLAY_HOST="$(hostname)"` for the same case.
-- `serve-dev.sh` does the same.
+- `pkg/auth/auth.go::CreateConfig` → when `HOST=auto`,
+  `displayHost = localMachineHosts()[0]` — the WSL hostname (e.g.
+  `DESKTOP-ABC`). Also adds the NAT address to `AllowedHosts` (harmless).
+- `cmd/Suwu/serve_suwu.sh` → `auto)` branch sets
+  `DISPLAY_HOST="$(hostname)"` (commit d1307c5 made this worse than the old
+  literal `auto`, because the hostname looks plausible but is dead).
+- `serve-dev.sh` → still prints the literal `auto` for `HOST=auto`
+  (dev-only, lower priority).
 
-`DESKTOP-ABC` and `172.x.x.x` are **not reachable from the Windows browser**
-(WSL2 NAT; the Windows host resolves neither). The banner sends the user to a
-dead URL. Loopback is fine (it prints `localhost`), but `auto`/`0.0.0.0` is
-wrong.
+One place is already right: `cmd/Suwu/onboard.go::displayOnboardHost` maps
+`auto`/`0.0.0.0`/`::` → `localhost` for the onboarding URL. The fix is to make
+the same rule the single source of truth (§4.2), not to invent it per site.
 
-### 3.3 `hasSystemctl()` is not a systemd-liveness check
+### 3.3 `hasSystemctl()` is not a systemd-liveness check — and two new traps
 
-`cmd/Suwu/systemd.go::hasSystemctl()` only does
-`exec.LookPath("systemctl")`. On a WSL distro that ships the `systemd` package
-but boots as PID 1 = `init`, `/usr/bin/systemctl` exists and returns
-`System has not been booted with systemd as init system (PID 1). Can't operate.`
+`cmd/Suwu/systemd.go::hasSystemctl()` only does `exec.LookPath("systemctl")`.
+On a WSL distro that ships the `systemd` package but boots with PID 1 =
+`init`, `/usr/bin/systemctl` exists and returns `System has not been booted
+with systemd as init system (PID 1). Can't operate.`
 
-Consequences:
+Current consequences (re-verified; the failure shape changed since revision 1,
+when onboarding aborted mid-execute):
 
-- `onboard.go::printOnboardPreflight` prints
-  "systemd user service is available" (false).
-- `onboard.go::collectOnboardRuntime` asks to install the service (default yes).
-- `executeOnboardPlan` → `installSystemdService()` → `systemctl --user
-  daemon-reload` fails → onboarding aborts after writing config, leaving a
-  half-finished setup.
-- `verifyOnboardPlan` requires `systemctl --user is-active suwu`.
+- `onboard.go::printOnboardPreflight` prints "systemd user service is
+  available" (false), gated on `hasSystemctl()`.
+- `onboard.go::collectOnboardRuntime` asks "Install a systemd user service?"
+  (default yes) when `hasSystemctl()`.
+- `onboard.go::executeOnboardPlan` then **silently skips** the whole service
+  step: both `installUserService()` and `startUserService()` are gated on
+  `hasUserService()` (= unit-file presence on Linux), which is false on a
+  fresh WSL distro. The user said "yes, install the service" and nothing
+  happens, with no message.
+- `onboard.go::verifyOnboardPlan` then runs `systemctl --user is-active
+  suwu` unconditionally when `plan.startService` → onboarding **fails at the
+  last step**, after config, password and certs are already written.
+- **New trap 1 — `suwu service-install` is ungated.** It calls
+  `installUserService()` → `installSystemdService()`, which writes the unit
+  file *before* running `systemctl --user daemon-reload`. On WSL without
+  systemd the reload fails, but the unit file stays on disk.
+- **New trap 2 — the leftover unit file hijacks `suwu daemon`.**
+  `service_linux.go::userServiceRedirect()` delegates start/stop/status/logs
+  to `systemctl` whenever the unit file *exists* — regardless of whether
+  systemd is booted. One failed `service-install` therefore breaks every
+  `suwu daemon` subcommand until the user manually deletes
+  `~/.config/systemd/user/suwu.service`.
 
 The non-systemd path (`cmd/Suwu/daemon.go` → embedded `serve_suwu.sh`, which
-uses `nohup setsid`) already exists and is solid — onboarding just never offers
-it.
+uses `nohup setsid`) already exists and is solid — onboarding just never
+offers or verifies it, and the redirect trap can shadow it.
 
 ### 3.4 No Windows-browser handoff
 
-Nothing ever opens the browser, so the WSL user must copy the URL out of the
-WSL terminal into Windows themselves. WSL has first-class interop for this
-(`wslview`, `explorer.exe`, `cmd.exe /c start`, `powershell.exe Start-Process`).
+Nothing ever opens a browser (`grep` for `xdg-open`/`OpenBrowser` returns
+nothing), so the WSL user must copy the URL out of the WSL terminal into
+Windows themselves. WSL has first-class interop for this (`wslview`,
+`explorer.exe`, `cmd.exe /c start`, `powershell.exe Start-Process`).
 
 ### 3.5 No Windows path interop for CLI
 
-`suwu open`, `suwu code`, `suwu diff`, `suwu gitgraph` accept a path and resolve
-it on the server. A Windows user naturally types a Windows path:
+`suwu open`, `suwu code`, `suwu diff`, `suwu gitgraph` accept a path and
+resolve it with `filepath.Abs`/`os.Stat` on the server
+(`main.go::openMain`, `code.go`, `diff.go` — two paths —, `main.go::gitgraphMain`;
+all re-verified present). A Windows user naturally types a Windows path:
 
 ```sh
 suwu open 'C:\Users\me\report.pdf'      # filepath.Abs/Stat fails
@@ -131,10 +178,10 @@ suwu code '\\wsl$\Ubuntu\home\me\x'     # fails
 
 ### 3.6 Docs say "Linux", nothing says "WSL"
 
-`website/docs/pages/get-started.content.html` says "Suwu runs on Linux
-(amd64, arm64)". A WSL user has no idea whether that includes them, how to
-reach the UI from Windows, or what happens without systemd. README's Install
-section has the same silence.
+`website/docs/pages/get-started.content.html` still says "Suwu runs on Linux
+(amd64, arm64)". The README's Install section is silent too. A WSL user has no
+idea whether that includes them, how to reach the UI from Windows, or what
+happens without systemd.
 
 ---
 
@@ -145,6 +192,11 @@ section has the same silence.
 One small package, no dependencies on the rest of Suwu, fully unit-testable by
 injecting the environment and the osrelease text (mirroring the
 `auth.CreateConfig(env func(string) string)` pattern).
+
+Coordination note: `docs/MACOS_SUPPORT_PLAN.md` §4.2 defers `pkg/platform` to
+this plan, and the macOS scaffolding (darwin release targets, `service_darwin.go`,
+`foreground_darwin.go`) has since landed *without* it. So `OpenBrowser` should
+route darwin → `open` from day one, not "when the macOS plan lands".
 
 ```go
 package platform
@@ -207,21 +259,25 @@ func detect(p probe) info
 Single source of truth so the banner, the daemon script, and onboarding agree.
 
 - Add `platform.BrowserHost(bindHost)` and call it:
-  - in `cmd/Suwu/main.go::printBanner` (or earlier, when building
-    `auth.Config`) so `DisplayHost` becomes `localhost` under WSL for both
-    loopback and wildcard/auto binds.
-  - in `auth.CreateConfig`, so `AllowedHosts` still contains loopback **and**
-    the banner URL is the reachable one. Keep the NAT IPs in `AllowedHosts` —
-    harmless and useful for mirrored networking.
-- Mirror the same rule in the shell scripts with a small helper, because they
-  print their own URL before the Go banner:
+  - in `auth.CreateConfig`, so under WSL `DisplayHost` becomes `localhost`
+    for loopback, wildcard and `auto` binds alike. `printBanner` already
+    prints `cfg.DisplayHost`, so it follows automatically. Keep the hostname
+    and NAT IPs in `AllowedHosts` — harmless and useful for mirrored
+    networking.
+  - in `serve_suwu.sh`, whose `auto)` branch currently sets
+    `DISPLAY_HOST="$(hostname)"`. Mirror the rule with a small helper, because
+    the script prints its own URL before the Go banner:
 
-  ```sh
-  is_wsl() { grep -qiE 'microsoft|wsl' /proc/sys/kernel/osrelease /proc/version 2>/dev/null; }
-  ```
+    ```sh
+    is_wsl() { grep -qiE 'microsoft|wsl' /proc/sys/kernel/osrelease /proc/version 2>/dev/null; }
+    ```
 
-  In `serve_suwu.sh` and `serve-dev.sh`, when `is_wsl` and the host is
-  `auto`/wildcard, set `DISPLAY_HOST=localhost`.
+    When `is_wsl` and the host is `auto`/wildcard, set `DISPLAY_HOST=localhost`
+    (keep the `(bound to 0.0.0.0)` note).
+  - `onboard.go::displayOnboardHost` already maps to `localhost`; keep it, and
+    make the review line and the final "Open:" line use the same helper as the
+    banner so they cannot drift.
+  - `serve-dev.sh`: dev-only, same one-line treatment or leave with a comment.
 
 - For the **LAN** profile under WSL, do not pretend auto-detection works.
   Print an explicit note in `printBanner` / onboarding review:
@@ -232,13 +288,20 @@ Single source of truth so the banner, the daemon script, and onboarding agree.
   > connectport=8181 connectaddress=127.0.0.1` + a firewall rule) and use the
   > Windows machine's LAN IP.
 
-  An optional Phase 3 best-effort can discover the Windows LAN IP via
+  An optional later best-effort can discover the Windows LAN IP via
   `powershell.exe -NoProfile -Command "(Get-NetIPAddress …)"`, but the plan
   does not depend on it.
 
-### 4.3 systemd liveness and the runtime fallback
+### 4.3 systemd liveness, the service abstraction, and the runtime fallback
 
-Replace path-presence with the standard `sd_booted()` heuristic:
+Revision 1 proposed a parallel `serviceBackend` enum; the codebase now has a
+better foundation: `cmd/Suwu/service_linux.go` / `service_darwin.go` expose
+`hasUserService()`, `installUserService()`, `startUserService()` and
+`userServiceRedirect()`. The WSL work plugs into that abstraction instead of
+bypassing it.
+
+**Liveness check.** Replace path-presence with the standard `sd_booted()`
+heuristic in `cmd/Suwu/systemd.go`:
 
 ```go
 // systemdBooted reports whether systemd is PID 1. /run/systemd/system is the
@@ -258,14 +321,32 @@ Keep `hasSystemctl()` (still meaningful for "the CLI exists"), but:
 - `printOnboardPreflight` → uses `systemdUsable()`; under WSL without systemd
   print the enable snippet (§ below) instead of "available".
 - `collectOnboardRuntime` → only offers the systemd service when
-  `systemdUsable()`.
-- `installSystemdService` → return a typed, non-fatal error when
-  `!systemdBooted()` and never run `systemctl` in that case.
+  `systemdUsable()`. Otherwise it offers the daemon backend (§ below) and the
+  review screen shows `Service: background daemon (no systemd)`.
+- `service_linux.go::hasUserService()` → becomes
+  `systemdBooted() && hasSystemdUserService()`, so a stale unit file on a
+  no-systemd WSL distro cannot make `userServiceRedirect()` send
+  `suwu daemon start/stop/status` into a failing `systemctl` (new trap 2).
+  The daemon then falls through to the embedded bash manager, which is the
+  correct behavior — the trap self-heals even before the user cleans up.
+- `installSystemdService()` → check `systemdBooted()` first and return a
+  typed, non-fatal error without writing anything when it is false; and if
+  `daemon-reload` or `enable` fails *after* the unit file was written, remove
+  the file again so a failed install never leaves the trap behind (new trap 1).
+  This also fixes `suwu service-install`, which currently calls the ungated
+  installer directly.
 - `verifyOnboardPlan` → only run `systemctl --user is-active` when the chosen
-  backend is systemd.
+  backend is systemd. When the backend is the bash daemon, verify with
+  `suwu daemon status` (exit code) / the PID file instead — onboarding must
+  not end in a hard failure for a backend that never existed.
+- `executeOnboardPlan`'s "Configuring background service" step must never
+  silently skip: if the user opted into a service but it is unusable, say so
+  and either start the daemon (with the user's consent captured in the plan)
+  or print the exact manual step.
 
-Extend `onboardPlan` with an explicit backend so the two paths are not
-entangled:
+**Backend representation.** Extend `onboardPlan` with an explicit backend so
+the two paths are not entangled and section-only runs (`suwu onboard
+--runtime`) stay honest:
 
 ```go
 type serviceBackend string
@@ -278,13 +359,16 @@ const (
 
 The backend decides how Suwu restarts *inside a running distro*. It is
 orthogonal to whether the distro boots at Windows logon — neither backend
-survives a Windows restart on its own. See §4.8.
+survives a Windows restart on its own. See §4.8. (The macOS plan §4.4 wants
+the same abstraction for launchd; when that lands, `serviceBackend` is the
+place to extend it — do not build a second mechanism here.)
 
 **When systemd is not usable** (the WSL default), onboarding offers:
 
 1. *Start Suwu in the background now (no systemd)* — runs the existing
    `suwu daemon start` path (`cmd/Suwu/daemon.go`), default on.
-2. *Enable systemd for this distro* — prints, and offers (with `sudo`) to write:
+2. *Enable systemd for this distro* — prints, and offers (with `sudo`) to
+   write:
 
    ```ini
    # /etc/wsl.conf
@@ -309,11 +393,6 @@ survives a Windows restart on its own. See §4.8.
    Keep this off by default — a login that silently spawns a daemon is
    surprising — and only offer it when `platform.IsWSL()`.
 
-`daemon.go` already redirects to `systemctl` when `hasSystemdUserService()`;
-that check should also become `systemdUsable() && hasSystemdUserService()` so
-a stale unit file on a no-systemd WSL distro does not send `suwu daemon start`
-into a failing `systemctl`.
-
 ### 4.4 Browser handoff (opt-in)
 
 Add `openBrowser(url) error` in `pkg/platform` and a flag on the foreground
@@ -324,8 +403,10 @@ suwu serve --open        # open the default browser at the banner URL
 SUWU_OPEN_BROWSER=true   # environment/default equivalent (onboard can set it)
 ```
 
-- Non-WSL Linux → `xdg-open`; macOS → `open`; Windows → `rundll32 url.dll,FileProtocolHandler`.
-- WSL → try, in order: `wslview` (wslu), `explorer.exe`, `cmd.exe /c start "" <url>`,
+- Non-WSL Linux → `xdg-open`; macOS → `open`; Windows (native, future) →
+  `rundll32 url.dll,FileProtocolHandler`.
+- WSL → try, in order: `wslview` (wslu), `explorer.exe`,
+  `cmd.exe /c start "" <url>`,
   `powershell.exe -NoProfile -Command Start-Process <url>`.
 - **Never** auto-open from `suwu daemon start` or from systemd — background
   services must not spawn Windows processes. Only the foreground
@@ -337,18 +418,18 @@ SUWU_OPEN_BROWSER=true   # environment/default equivalent (onboard can set it)
 
 ### 4.5 Windows path interop
 
-At the CLI edge only — the server keeps receiving Linux paths:
-
-- `cmd/Suwu/main.go::openMain`
-- `cmd/Suwu/code.go::codeMain`
-- `cmd/Suwu/diff.go::diffMain`
-- `cmd/Suwu/main.go::gitgraphMain`
+At the CLI edge only — the server keeps receiving Linux paths. Re-verified
+command list: `open` (`main.go::openMain`), `code` (`code.go`), `diff`
+(`diff.go`, two path args), `gitgraph` (`main.go::gitgraphMain`).
 
 Run each path argument through `platform.WindowsToLinuxPath` before
 `filepath.Abs`/`Stat`. Detection regex: `^[A-Za-z]:[\\/]` or `^\\\\` (UNC,
 including `\\wsl$\...`). Internally call `wslpath -u` via `exec.Command` with
 the path as one argument; on any error return the original string so non-WSL
 and broken-interop cases are unchanged.
+
+Browser-driven features (code explorer file tree, Dropbox, SFTP, folder sync,
+static serve) receive Linux paths from the server's own UI — no changes.
 
 Optional, lower value: translate paths **back** with `wslpath -w` in
 human-facing output ("opened /home/me/x" → also show `\\wsl$\Ubuntu\home\me\x`).
@@ -357,30 +438,43 @@ Defer unless users ask.
 ### 4.6 Onboarding WSL profile
 
 No new top-level profile is required — "Local workstation / LAN / reverse
-proxy" already describe intent. Instead, make the *preflight and runtime*
-WSL-aware:
+proxy" already describe intent, and the wizard is now sectioned
+(`--server/--password/--tls/--runtime/--tools`). Make the *preflight and
+runtime* WSL-aware instead:
 
 - Preflight line: `ℹ️  running inside WSL (WSL2, systemd off)`.
 - Local profile under WSL: keep `HOST=127.0.0.1`, but label it explicitly
   "reachable from the Windows browser at https://localhost:8181".
 - TLS hosts: unchanged — `certs.DetectHosts()` already covers `localhost`,
   so no cert regeneration is needed when the browser uses `localhost`.
-- Generated `.env` comment: when WSL, add a line documenting the portproxy
-  recipe for LAN use.
+- **Windows-side CA trust (new since revision 1):** the local CA is served at
+  `/ca.crt` (`pkg/server`, commit 88abf30). The final onboarding output (and
+  docs) should tell the Windows user how to import it once
+  (double-click → Local Machine/Current User → Trusted Root, or
+  `certutil -addstore`), otherwise every visit shows a cert warning in the
+  Windows browser.
+- Generated config comment: when WSL, add a line to `envExample`
+  (`~/.suwu/suwu.env`, written by onboard) documenting the portproxy recipe
+  for LAN use — revision 1 said ".env", which no longer exists.
 
 ### 4.7 `install.sh`
 
-Works as-is; add one WSL-aware courtesy after install:
+Works as-is on WSL; add one WSL-aware courtesy after install:
 
 - If `/proc/version`/`osrelease` matches WSL, print the "open this on Windows"
   hint (and, when `SUWU_OPEN_BROWSER`/`--open` is used later, nothing more).
 - Do **not** attempt to write `/etc/wsl.conf` or run Windows commands from the
   installer; that belongs to onboarding where it can prompt.
+- **Coordination (new):** `docs/MACOS_SUPPORT_PLAN.md` §4.1 also touches
+  `install.sh` (OS detection — it currently hardcodes `linux-${ARCH}` even
+  though the release matrix now builds darwin artifacts). Whichever plan lands
+  first should add the `uname -s` → `OS` detection; the WSL work then only
+  adds the hint. Do not make two conflicting edits to the same file.
 
 ### 4.8 Windows logon autostart (opt-in)
 
 Systemd + linger makes Suwu start at *distro* boot with no login shell, but the
-distro only boots when something invokes `wsl.exe` (§3, §4.3). Neither service
+distro only boots when something invokes `wsl.exe` (§2, §4.3). Neither service
 backend survives a Windows restart by itself.
 
 So, when `platform.IsWSL()`, onboarding offers **one** Windows-side trigger —
@@ -422,15 +516,16 @@ Ordered so each phase is independently shippable and reviewable.
 
 | Phase | Deliverable | Files |
 |---|---|---|
-| **1** | `pkg/platform` detection + tests; `systemdUsable()` + tests | `pkg/platform/*.go`, `cmd/Suwu/systemd.go` |
-| **2** | Correct URL: `BrowserHost` wired into `auth.CreateConfig`, `printBanner`, `serve_suwu.sh`, `serve-dev.sh`; WSL LAN note | `pkg/auth/auth.go`, `cmd/Suwu/main.go`, `cmd/Suwu/serve_suwu.sh`, `serve-dev.sh` |
-| **3** | Onboarding no longer crashes without systemd: backend field, daemon fallback, `/etc/wsl.conf` guidance, verify gating; **opt-in Windows logon autostart task + `suwu wsl-autostart` helper** | `cmd/Suwu/onboard.go`, `cmd/Suwu/daemon.go`, `cmd/Suwu/systemd.go`, new `cmd/Suwu/wsl.go`, `pkg/platform/*.go` |
+| **1** | `pkg/platform` detection + tests; `systemdBooted()`/`systemdUsable()` + tests | `pkg/platform/*.go`, `cmd/Suwu/systemd.go`, `cmd/Suwu/service_linux.go` |
+| **2** | Correct URL: `BrowserHost` wired into `auth.CreateConfig`; `serve_suwu.sh` `auto)` branch; banner WSL note; onboard review consistency | `pkg/auth/auth.go`, `cmd/Suwu/main.go`, `cmd/Suwu/serve_suwu.sh`, `cmd/Suwu/onboard.go`, `serve-dev.sh` |
+| **3** | Onboarding no longer lies or fails without systemd: backend field, daemon fallback offered + verified, `service-install` gated, stale-unit cleanup (both traps), `/etc/wsl.conf` guidance; **opt-in Windows logon autostart task + `suwu wsl-autostart` helper** | `cmd/Suwu/onboard.go`, `cmd/Suwu/daemon.go`, `cmd/Suwu/systemd.go`, `cmd/Suwu/service_linux.go`, new `cmd/Suwu/wsl.go`, `pkg/platform/*.go` |
 | **4** | `suwu serve --open` / `SUWU_OPEN_BROWSER` with WSL interop | `pkg/platform/*.go`, `cmd/Suwu/main.go` |
 | **5** | Windows path translation in `open`/`code`/`diff`/`gitgraph` | `cmd/Suwu/{main,code,diff}.go` |
-| **6** | Docs: get-started WSL section, README, `.env.example` comment, upgrade page note | `website/docs/pages/get-started.content.html`, `README.md`, `.env.example` |
+| **6** | Docs: get-started WSL section, README, `suwu.env` comment, Windows CA-import note, upgrade page note | `website/docs/pages/get-started.content.html`, `README.md`, `cmd/Suwu/onboard.go` (`envExample`) |
 
 Phases 1–3 are the real feature (it "runs and stays running"); 4–6 are polish
-and can slip without blocking the goal.
+and can slip without blocking the goal. Phase 3 contains both newly-found
+traps (§3.3) and must not ship before them.
 
 ---
 
@@ -445,13 +540,21 @@ and can slip without blocking the goal.
   or use a `PATH` shim in a `t.TempDir()` test).
 - `systemdUsable()` with an injectable stat dir; assert `onboardPlan` picks
   `serviceDaemon` when `!systemdBooted`.
+- `service_linux.go`: `hasUserService()` false when a unit file exists but
+  systemd is not booted (trap 2); `userServiceRedirect` falls through to the
+  bash manager in that case.
+- `installSystemdService`: with an injectable executor, assert (a) nothing is
+  written when `!systemdBooted`, and (b) the unit file is removed when
+  `daemon-reload` fails (trap 1). Also for `suwu service-install`.
 - Windows logon autostart: inject the interop runner and assert the exact
   `schtasks.exe /Create … /TR "wsl.exe -d <distro> -e /bin/true"` arguments,
   that the plan default is `false`, and that the option is only surfaced when
   `platform.IsWSL()`.
+- Onboarding: extend the existing `cmd/Suwu/onboard_test.go` pattern —
+  preflight/review pure functions pinned with golden tests; `verifyOnboardPlan`
+  with `serviceDaemon` verifies via the daemon status path, not `systemctl`.
 - Banner: refactor the display-host decision into a pure function and pin it
-  with a golden test (mirrors the existing preflight tests in
-  `cmd/Suwu/onboard_test.go`).
+  with a golden test (mirrors the existing preflight tests).
 - `serve_suwu.sh` WSL branch: assert the script contains the `is_wsl` guard and
   maps `auto` → `localhost` when the marker file is present (pattern used by
   the existing shell-script checks).
@@ -464,13 +567,15 @@ and can slip without blocking the goal.
 | WSL2 Ubuntu, `[boot] systemd=true` | on | onboarding installs `suwu.service`; Suwu runs with no terminal open and returns whenever the distro is started again — it does **not** survive `wsl --shutdown` on its own |
 | WSL2 + Windows logon task opted in | either | after `wsl --shutdown` then a Windows logon, the distro boots and Suwu is running with no user action |
 | WSL2 + Windows logon task declined | either | Suwu stays down after `wsl --shutdown` until a terminal or another `wsl.exe` call boots the distro (expected) |
+| WSL2, failed `suwu service-install` (simulated) | off | clear error, **no unit file left behind**, `suwu daemon start` still works afterwards |
 | WSL1 Ubuntu | n/a | `HOST=127.0.0.1`, localhost works (shared stack) |
 | WSL2, `HOST=auto` | either | banner/Copy URL shows `localhost`, not the NAT IP/hostname |
 | WSL2 + `networkingMode=mirrored` | either | localhost works; LAN note still accurate |
 | Native Linux (regression) | on | banner/onboard/daemon unchanged |
 
 CI stays Linux-only; the platform package is tested by injection, so no WSL
-runner is required.
+runner is required. (The macOS plan wants a `macos-latest` CI job; unrelated
+here.)
 
 ---
 
@@ -478,22 +583,24 @@ runner is required.
 
 - `website/docs/pages/get-started.content.html`: a short **"Windows (WSL)"**
   section after Install — install command, "open the printed URL in your
-  Windows browser", and a callout for "no systemd? onboarding starts the
-  built-in daemon; or enable systemd in `/etc/wsl.conf`". Document the opt-in
-  Windows logon task (what it does, that it is off by default, and how to
-  remove it with `suwu wsl-autostart disable`).
+  Windows browser", a callout for "no systemd? onboarding starts the
+  built-in daemon; or enable systemd in `/etc/wsl.conf`", and the one-time
+  Windows CA-import step (`/ca.crt`). Document the opt-in Windows logon task
+  (what it does, that it is off by default, and how to remove it with
+  `suwu wsl-autostart disable`).
 - `README.md`: one bullet/paragraph under Install.
-- `.env.example` / `envExample` in `onboard.go`: comment on `HOST` noting WSL
-  loopback reachability and the portproxy recipe.
-- `upgrading.html`: note that `suwu upgrade` is unaffected (it replaces a Linux
-  binary inside the distro).
+- `envExample` in `onboard.go` (`~/.suwu/suwu.env`): comment on `HOST` noting
+  WSL loopback reachability and the portproxy recipe.
+- `upgrading.html`: note that `suwu upgrade` is unaffected (it replaces a
+  Linux binary inside the distro).
 
 ---
 
 ## 8. Out of scope
 
-- **Windows-native build.** Suwu stays a Linux binary; WSL is a Linux target.
-  A `.exe` port is a different project.
+- **Windows-native build.** Suwu stays a Linux binary; WSL is the supported
+  Windows target. Revision 2 re-assessed this with fresh evidence (§10) and
+  the recommendation is unchanged: it remains a separate project.
 - **Auto-configuring Windows firewall/portproxy.** Requires admin and touches
   the host OS; we print the commands, we do not run them.
 - **Windows clipboard bridging / OSC 52 to the Win32 clipboard.** The browser
@@ -507,6 +614,9 @@ runner is required.
 - **Windows-boot (`ONSTART`) autostart.** Starting the distro before any user
   logs in needs admin/service credentials; only the per-user `ONLOGON` task is
   offered (§4.8).
+- **macOS service-backend wording in onboarding.** Owned by
+  `docs/MACOS_SUPPORT_PLAN.md` §4.4/§4.8; this plan only adds the
+  `serviceBackend` seam it can extend.
 
 ---
 
@@ -516,24 +626,89 @@ runner is required.
    means "bind all interfaces". On WSL that needlessly exposes the server to
    the distro's NAT network. Proposal: under WSL, keep `auto` semantics for
    LAN/portproxy users but set the *display* host to `localhost` and print the
-   exposure warning. Alternative: define an `wsl` profile that binds loopback
+   exposure warning. Alternative: define a `wsl` profile that binds loopback
    and documents portproxy separately. Decide during phase 2.
 2. **Should onboarding write `/etc/wsl.conf`?** It is the single most useful
    WSL fix (gets real systemd), but it edits a host-level file. Proposal:
    prompt, back up, and only append a `[boot]` section that is missing;
    default to *printing* the snippet unless the user opts in.
-3. **Windows logon autostart is in scope as opt-in** (decided): onboarding
-   offers a per-user `ONLOGON` Scheduled Task, **default off**, removable via
-   `suwu wsl-autostart disable`. Open sub-question: exact task name (proposal
-   `Suwu`) and whether `suwu daemon uninstall` should delete the task
-   automatically. The Linux-side `~/.profile` login autostart stays deferred
-   to a later ask.
+3. **Windows logon autostart is in scope as opt-in** (decided in revision 1):
+   onboarding offers a per-user `ONLOGON` Scheduled Task, **default off**,
+   removable via `suwu wsl-autostart disable`. Open sub-question: exact task
+   name (proposal `Suwu`) and whether `suwu daemon uninstall` should delete
+   the task automatically. The Linux-side `~/.profile` login autostart stays
+   deferred to a later ask.
 4. **`wslview` vs. `explorer.exe` first.** `wslview` is a separate package
    (wslu) and not installed everywhere; `explorer.exe <url>` opens the default
-   browser but can flash an Explorer window. Try `wslview` first, fall back to
-   `explorer.exe`/`cmd start`.
-5. **Naming.** `pkg/platform` vs. folding the helpers into `pkg/auth` (host) and
-   `cmd/Suwu` (everything else). A dedicated package keeps `auth` free of
-   process-spawning and is easier to test; confirm no name collision with
-   existing `platform` symbols (`pkg/server/update.go` has a local `platform`
-   variable).
+   browser but can flash an Explorer window. Try `wslview` first, fall back
+   to `explorer.exe`/`cmd start`.
+5. **Naming.** `pkg/platform` vs. folding the helpers into `pkg/auth` (host)
+   and `cmd/Suwu` (everything else). A dedicated package keeps `auth` free of
+   process-spawning and is easier to test; the macOS plan already assumes it
+   (§4.2 of that plan). Confirm no name collision with existing `platform`
+   symbols (`pkg/server/update.go` has a local `platform` variable).
+6. **`install.sh` OS detection sequencing** (new): the macOS plan needs
+   `uname -s` detection in the same file this plan touches for the WSL hint.
+   Whichever phase lands first owns the detection; coordinate before editing.
+7. **Stale-unit cleanup: automatic or offered?** (new) §4.3 proposes
+   `installSystemdService` never leaves a unit file behind on failure, and
+   `hasUserService()` requiring `systemdBooted()`. Should onboarding *also*
+   detect an existing stale unit on a no-systemd distro and offer to remove
+   it during the runtime section? Proposal: yes, as part of the trap-2 fix.
+8. **Native Windows deferral confirmed?** (new) See §10. Recommendation:
+   confirm WSL as the supported Windows path and close this question.
+
+---
+
+## 10. Native Windows port — assessment (revision 2 research)
+
+Revision 1 dismissed the native `.exe` port in one line ("a different
+project"). The evidence below is recorded so the scope decision can be
+revisited on facts rather than on the one-liner. **Recommendation: keep it
+out of scope; WSL remains the supported Windows path.**
+
+**What is closer than in October 2026:**
+
+- `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build ./...` now fails in
+  exactly **two packages**: `pkg/pty` (no `foregroundPgid` on Windows;
+  `syscall.Kill` in `session.go`) and `pkg/xdisplay` (`syscall.Kill`).
+  Everything else compiles: `creack/pty` v1.1.24 carries ConPTY support
+  (`erikgeiser/coninput` is already in the dep graph), and the heavy
+  subsystems are pure Go — `modernc.org/sqlite`, wazero-backed `qjs`
+  (extensions) and `libghostty-vt` (terminal emulation), `coder/websocket`,
+  pure-Go MySQL/Postgres drivers.
+- The tools/LSP/herdr/suwu-max platform machinery (`PlatformKey(goos,
+  goarch)`) is generic; it would accept `windows-*` entries without code
+  changes.
+
+**What is still missing or wrong at runtime:**
+
+- **No POSIX shell story.** Sessions spawn `$SHELL`; Windows users have
+  cmd/PowerShell. The terminal, `suwu send`, the daemon script
+  (`serve_suwu.sh` is bash), and the devenv checklist all assume a POSIX
+  shell. ConPTY gives a PTY, not a shell ecosystem.
+- **Process model.** `syscall.Kill(-pgid, …)`, `setsid`, process-group
+  foreground detection (`/proc`-based on Linux, stubbed elsewhere) and
+  signal semantics need a Windows implementation; session restore (CWD +
+  foreground command) would silently degrade like `foreground_darwin.go` does
+  today unless written properly.
+- **Catalogs have no Windows builds.** `tools/catalog.json` and
+  `lsp/catalog.json` only carry `linux-*` and `darwin-*`; herdr-core has no
+  Windows build at all. ripgrep/fzf/git tooling/LSP servers would each need
+  pinned Windows assets.
+- **Upgrade mechanism.** `suwu upgrade` replaces the binary in place;
+  Windows locks running executables, so it needs a staged-rename or
+  helper-process strategy.
+- **`pkg/xdisplay`** is X11-only (Xorg + xdotool + picom); a native Windows
+  screen-capture tile is its own feature (Graphics Capture API).
+- **Unix sockets.** `suwu send` uses a unix-domain socket; Win10+ has AF_UNIX
+  in Winsock, but this needs verification, plus the path-length/name rules.
+- **Installer.** `install.sh` is POSIX `sh`; a Windows path means PowerShell
+  or a `.exe`/`.msi` installer, plus SmartScreen/signing considerations.
+
+**Verdict:** the compile-side distance is small, but the runtime port is a
+genuine second-platform project (shell model, process/signal semantics,
+catalog assets, upgrade, installer, signing) with no user-facing payoff over
+WSL, which already delivers the browser-on-Windows workflow through
+`localhost` forwarding. Keep WSL; revisit native Windows only if WSL proves
+insufficient for real users.

@@ -411,6 +411,40 @@ a tiny `suwu send --tcp` loopback option later.
   certs (`/ca.crt` download + Windows cert import is the same manual step as
   the WSL case).
 
+### 3.21 Onboarding flow on native Windows — step by step
+
+Traced against `cmd/Suwu/onboard.go` (1250 lines). **Compile state first**:
+`suwu onboard` cannot build for Windows today — and the failure is *masked*:
+`GOOS=windows go build ./cmd/Suwu` stops at `pkg/pty`/`pkg/xdisplay`, hiding
+the next layer: `hasUserService`/`installUserService`/`startUserService` are
+defined only in `service_linux.go`/`service_darwin.go` — there is **no
+`service_windows.go`**, so `cmd/Suwu` itself fails to compile once the pty
+packages are fixed (`suwu service-install` → `installUserService()`,
+`main.go:1086`, hits the same wall). The WSL plan's service abstraction work
+(§4.3 there: `serviceBackend` field, `systemdBooted()`/`systemdUsable()`) is
+the prerequisite; §3.4 below is the Windows backend.
+
+With that in place, phase by phase:
+
+| Phase | What it does | Windows verdict |
+|---|---|---|
+| Preflight (`printOnboardPreflight`) | stats config/auth/certs under the data dir; prints service availability | ✅ works (`%USERPROFILE%\.suwu`). The `hasSystemctl()` line prints "systemd is not available" — harmless noise; reword for Windows and add the pwsh prerequisite check (§3.3) |
+| Collect — profile/server/auth/TLS | huh forms; mode/ports/hosts; password (`crypto/rand` + SHA-256); `certs.DetectHosts()` (localhost + `net.Interfaces`) | ✅ all pure Go/input; huh/bubbletea are Windows-native |
+| Collect — runtime (`collectOnboardRuntime`) | data-dir choice + service prompts | ⚠️ adapt: the `/var/log/suwu` option is POSIX-only (on Windows it becomes `\var\log\suwu` on the current drive) — needs Windows-appropriate options; the service prompts are gated on `hasSystemctl()`, so on Windows they **never appear** and `installService`/`startService` stay false |
+| Review | plan summary + confirm | ✅ pure TUI |
+| Execute 1/5 — Preparing configuration | `MkdirAll` dirs, env backup, template write | ✅ pure file ops (permission bits are no-ops on Windows — §3.18) |
+| Execute 2/5 — TLS certificate | `generateCerts` (local CA + leaf, pure Go x509) | ✅ works; browser cert import stays the same manual step |
+| Execute 3/5 — Writing server configuration | `upsertEnv`, legacy-key removal, `os.Setenv` | ✅ pure file ops |
+| Execute 4/5 — Background service | `hasUserService()`-gated systemd install/start | ❌ today: prints "skipped by user" — **misleading**, the user was never asked. After §3.6: opt-in Task Scheduler task (logon autostart), with an honest prompt |
+| Execute 5/5 — Verifying setup | auth-hash + TLS-pair + varDir checks, then `systemctlUser("is-active", …)` when `startService` | ⚠️ first three ✅ pure; the systemctl call is the **WSL-trap pattern** (WSL plan §3.3) — a latent hard-fail if `startService` ever becomes true without a real service backend. Must gate on the service abstraction, not on the OS |
+| Completion output | URL + hints | ✅ `displayOnboardHost` already maps `auto`/`0.0.0.0`/`::` → `localhost`. ❌ the hints `suwu daemon status/logs` are broken until the Go daemon manager lands — the no-systemd fallback is the **embedded bash script** (`daemon.go`), and there is no bash on Windows; `suwu service install` is likewise undefined until `service_windows.go` exists |
+| `--tools` section | catalog tools + manual steps | ⚠️ no `windows-*` catalog entries yet (§3.10) — tools print as manual steps until entries land |
+
+**Net:** 3 of the 5 execute steps are pure Go and work unchanged; the whole
+collection/review TUI works. The adaptation surface is exactly the service
+story (prompts, step 4, verify gating, daemon hints) — the same §3.4 work the
+CLI inventory already counts under `suwu onboard` = Adapt.
+
 ---
 
 ## 4. Feature inventory — keep / adapt / impossible
@@ -587,10 +621,10 @@ client code itself is platform-neutral (`filepath`, `--sock`).
 |---|---|---|
 | `suwu serve` | Keep | Pure Go (TLS, bind, env files); HOST/firewall dialog documented (§3.15) |
 | `suwu daemon start/stop/restart/status/logs` | **Adapt** | No systemd: embedded-script mode → Windows process control; `logs` tails `suwu.log` (§3.6); stop cannot shell out `kill -INT -<pid>` (§3.16) |
-| `suwu daemon install/uninstall` | **Adapt** | Task Scheduler task, opt-in (§3.4) |
+| `suwu daemon install/uninstall` | **Adapt** | Task Scheduler task, opt-in (§3.6) |
 | `suwu service-install` | **Adapt** | Same scheduled-task path (§3.4) |
 | `suwu gencerts` | Keep | Pure-Go CA + leaf; writes `<dataDir>\cert` |
-| `suwu onboard` | **Adapt** | TUI fine (huh/bubbletea); preflight adds the pwsh check (§3.3), drops systemd expectations, notes the firewall dialog |
+| `suwu onboard` | **Adapt** | TUI fine (huh/bubbletea); preflight adds the pwsh check (§3.3), drops systemd expectations, notes the firewall dialog; full step-by-step in §3.21 |
 | `suwu change-password` | Keep | Pure |
 | `suwu upgrade` | **Adapt** | Windows zip asset (§3.15); daemon stop/restart hooks need Windows process control (§3.16) |
 | `suwu install-to <host>` | Keep | SSH-based; remote-side requirements are the remote's problem |

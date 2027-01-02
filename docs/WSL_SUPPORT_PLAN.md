@@ -600,7 +600,8 @@ here.)
 
 - **Windows-native build.** Suwu stays a Linux binary; WSL is the supported
   Windows target. Revision 2 re-assessed this with fresh evidence (§10) and
-  the recommendation is unchanged: it remains a separate project.
+  the recommendation is unchanged: it remains a separate project. The full
+  research lives in `docs/NATIVE_WINDOWS_SUPPORT_PLAN.md`.
 - **Auto-configuring Windows firewall/portproxy.** Requires admin and touches
   the host OS; we print the commands, we do not run them.
 - **Windows clipboard bridging / OSC 52 to the Win32 clipboard.** The browser
@@ -672,11 +673,14 @@ out of scope; WSL remains the supported Windows path.**
 - `GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build ./...` now fails in
   exactly **two packages**: `pkg/pty` (no `foregroundPgid` on Windows;
   `syscall.Kill` in `session.go`) and `pkg/xdisplay` (`syscall.Kill`).
-  Everything else compiles: `creack/pty` v1.1.24 carries ConPTY support
-  (`erikgeiser/coninput` is already in the dep graph), and the heavy
-  subsystems are pure Go — `modernc.org/sqlite`, wazero-backed `qjs`
-  (extensions) and `libghostty-vt` (terminal emulation), `coder/websocket`,
-  pure-Go MySQL/Postgres drivers.
+  Everything else compiles, and the heavy subsystems are pure Go —
+  `modernc.org/sqlite`, wazero-backed `qjs` (extensions) and
+  `libghostty-vt` (terminal emulation), `coder/websocket`, pure-Go
+  MySQL/Postgres drivers. A ConPTY backend exists too:
+  `charmbracelet/x/xpty` v0.1.2 (already a transitive dep via `huh`) wraps
+  Windows ConPTY behind a PTY interface — note that `creack/pty` v1.1.24
+  itself does **not** support Windows (`start_windows.go` returns
+  `ErrUnsupported`). Full assessment: `docs/NATIVE_WINDOWS_SUPPORT_PLAN.md`.
 - The tools/LSP/herdr/suwu-max platform machinery (`PlatformKey(goos,
   goarch)`) is generic; it would accept `windows-*` entries without code
   changes.
